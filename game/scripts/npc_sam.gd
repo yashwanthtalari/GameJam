@@ -203,7 +203,7 @@ func _demo_to_sam() -> void:
 
 func _do_level2() -> void:
 	var trust := int(GameState.get_memory("sam", "trust", 2))
-	if GameState.level2_flags.met_sam_l2:
+	if GameState.remembers("sam", "met_downtown"):
 		main.start_dialogue({
 			"speaker": "Sam",
 			"role": "Old Neighbor / Downtown Client",
@@ -214,7 +214,7 @@ func _do_level2() -> void:
 			]
 		})
 		return
-	GameState.level2_flags["met_sam_l2"] = true
+	GameState.remember("sam", "met_downtown", true)
 	GameState.add_stat("confidence", 1)
 	GameState.add_reputation(1)
 	main.start_dialogue({

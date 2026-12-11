@@ -20,6 +20,8 @@ func _do_interact() -> void:
 			GameState.set_flag("level_complete", true)
 			GameState.set_objective("Level 1 complete! Ready for Downtown (Level 2).")
 			main.show_ending(1)
+		elif GameState.flags.level_complete:
+			main.show_ending(1) # Already finished: re-open the ending panel, not the "keep going" line.
 		else:
 			main.start_dialogue({
 				"speaker": "Apartment Doorway",
@@ -30,6 +32,8 @@ func _do_interact() -> void:
 		if GameState.level2_flags.landed_retainer and not GameState.level2_flags.level2_complete:
 			GameState.set_l2_flag("level2_complete", true)
 			GameState.set_objective("Level 2 complete! You built a thriving network.")
+			main.show_ending(2)
+		elif GameState.level2_flags.level2_complete:
 			main.show_ending(2)
 		else:
 			main.start_dialogue({

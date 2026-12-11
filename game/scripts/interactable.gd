@@ -20,12 +20,25 @@ func _ready() -> void:
 		label3d.text = badge_text if badge_text != "" else prompt
 	GameState.state_changed.connect(_on_state_changed)
 	_refresh_badge()
+	_tint_badge()
 
 func _on_state_changed() -> void:
 	_refresh_badge()
+	_tint_badge()
 
 func _refresh_badge() -> void:
 	pass
+
+func _tint_badge() -> void:
+	if not label3d:
+		return
+	var txt := label3d.text
+	if txt.contains("[!]") or txt.contains("[! "):
+		label3d.modulate = Color(1.0, 0.88, 0.42)
+	elif txt.contains("[✓]") or txt.contains("[✓"):
+		label3d.modulate = Color(0.62, 0.96, 0.72)
+	else:
+		label3d.modulate = Color(0.95, 0.96, 0.99)
 
 func _on_body_entered(body: Node) -> void:
 	if body.name == "Player":

@@ -1,8 +1,10 @@
 extends PanelContainer
 
-## Interactive bottom dialogue box supporting multi-page lines, choice buttons, and keyboard shortcuts.
+## Interactive bottom dialogue box supporting multi-page lines, choice buttons, speaker colors, typewriter reveal, and keyboard shortcuts.
 
 signal dialogue_closed
+
+const UiTheme := preload("res://scripts/ui_theme.gd")
 
 var _pages: Array = []
 var _page_index := 0
@@ -10,6 +12,10 @@ var _on_choice: Callable = Callable()
 var _on_finish: Callable = Callable()
 var _is_open := false
 var _choice_buttons: Array[Button] = []
+var _choice_ids: Array[String] = []
+var _typing := false
+var _type_chars := 0.0
+var _total_chars := 0
 
 var _speaker_label: Label
 var _role_label: Label
@@ -18,6 +24,17 @@ var _body_label: RichTextLabel
 var _choices_box: VBoxContainer
 var _next_button: Button
 var _hint_label: Label
+var _panel_style: StyleBoxFlat
+
+const SPEAKER_COLORS := {
+	"Sam": Color(0.98, 0.8, 0.42),
+	"Maya": Color(0.48, 0.88, 0.96),
+	"Cafe Owner": Color(0.98, 0.68, 0.45),
+	"Cafe Barista": Color(0.92, 0.68, 0.52),
+	"Alex": Color(0.98, 0.65, 0.8),
+	"Leo": Color(0.55, 0.95, 0.72),
+	"Priya": Color(0.75, 0.72, 1.0),
+}
 
 func _ready() -> void:
 	visible = false
@@ -25,16 +42,17 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	custom_minimum_size = Vector2(760, 190)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.1, 0.14, 0.94)
-	style.border_color = Color(0.38, 0.72, 0.98, 0.85)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 22
-	style.content_margin_right = 22
-	style.content_margin_top = 16
-	style.content_margin_bottom = 16
-	add_theme_stylebox_override("panel", style)
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_panel_style = StyleBoxFlat.new()
+	_panel_style.bg_color = Color(0.08, 0.1, 0.14, 0.96)
+	_panel_style.border_color = Color(0.38, 0.72, 0.98, 0.85)
+	_panel_style.set_border_width_all(2)
+	_panel_style.set_corner_radius_all(14)
+	_panel_style.content_margin_left = 22
+	_panel_style.content_margin_right = 22
+	_panel_style.content_margin_top = 16
+	_panel_style.content_margin_bottom = 16
+	add_theme_stylebox_override("panel", _panel_style)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
@@ -68,7 +86,7 @@ func _build_ui() -> void:
 	_body_label.bbcode_enabled = true
 	_body_label.fit_content = true
 	_body_label.scroll_active = false
-	_body_label.custom_minimum_size = Vector2(700, 62)
+	_body_label.custom_minimum_size = Vector2(700, 58)
 	_body_label.add_theme_font_size_override("normal_font_size", 17)
 	_body_label.add_theme_color_override("default_color", Color(0.94, 0.96, 0.99))
 	vbox.add_child(_body_label)
@@ -96,7 +114,12 @@ func is_open() -> bool:
 	return _is_open
 
 func open_dialogue(config: Dictionary) -> void:
-	_speaker_label.text = str(config.get("speaker", "Someone"))
+	var speaker := str(config.get("speaker", "Someone"))
+	_speaker_label.text = speaker
+	var accent: Color = SPEAKER_COLORS.get(speaker, Color(0.55, 0.85, 1.0))
+	_speaker_label.add_theme_color_override("font_color", accent)
+	if _panel_style:
+		_panel_style.border_color = Color(accent.r, accent.g, accent.b, 0.82)
 	_role_label.text = str(config.get("role", ""))
 	_trust_label.text = str(config.get("trust_text", ""))
 	_pages = config.get("pages", [])
@@ -107,6 +130,9 @@ func open_dialogue(config: Dictionary) -> void:
 		return
 	_is_open = true
 	visible = true
+	modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 1.0, 0.14)
 	GameState.ui_blocking = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.play("open")
@@ -116,6 +142,7 @@ func _render_page() -> void:
 	for child in _choices_box.get_children():
 		child.queue_free()
 	_choice_buttons.clear()
+	_choice_ids.clear()
 
 	var raw_page = _pages[_page_index]
 	var text_str := ""
@@ -127,6 +154,14 @@ func _render_page() -> void:
 		text_str = str(raw_page)
 
 	_body_label.text = text_str
+	_total_chars = _body_label.get_total_character_count()
+	if DisplayServer.get_name().to_lower().contains("headless"):
+		_typing = false
+		_body_label.visible_characters = -1
+	else:
+		_typing = true
+		_type_chars = 0.0
+		_body_label.visible_characters = 0
 
 	if not choices.is_empty():
 		_next_button.visible = false
@@ -149,18 +184,37 @@ func _render_page() -> void:
 			btn.add_theme_stylebox_override("normal", btn_style)
 			var hover_style := btn_style.duplicate()
 			hover_style.bg_color = Color(0.2, 0.31, 0.46, 1.0)
+			hover_style.border_color = UiTheme.COL_ACCENT
 			btn.add_theme_stylebox_override("hover", hover_style)
 			var choice_id := str(c.get("id", ""))
 			btn.pressed.connect(func(): _select_choice(choice_id))
 			_choices_box.add_child(btn)
 			_choice_buttons.append(btn)
+			_choice_ids.append(choice_id)
 		if not _choice_buttons.is_empty() and not _choice_buttons[0].disabled:
 			_choice_buttons[0].grab_focus()
 	else:
 		_next_button.visible = true
 		var is_last := _page_index >= _pages.size() - 1
 		_next_button.text = "Done [E]" if is_last else "Next [E]"
-		_hint_label.text = "Press E / Space / Enter to continue"
+		_hint_label.text = "Press E / Space / Enter to continue  |  Esc to close"
+
+func _process(delta: float) -> void:
+	if not _is_open or not _typing:
+		return
+	var prev_int := int(_type_chars)
+	_type_chars += delta * 115.0
+	var cur_int := int(_type_chars)
+	if cur_int >= _total_chars:
+		_finish_typing()
+	elif cur_int > prev_int:
+		_body_label.visible_characters = cur_int
+		if cur_int % 4 == 0:
+			AudioManager.play("type", -20.0, randf_range(0.92, 1.08))
+
+func _finish_typing() -> void:
+	_typing = false
+	_body_label.visible_characters = -1
 
 func _on_next_pressed() -> void:
 	if not _is_open:
@@ -175,6 +229,10 @@ func _on_next_pressed() -> void:
 		if finish_cb.is_valid():
 			finish_cb.call()
 
+## True when the current page offers a choice with this id (used by automated tests).
+func has_choice(choice_id: String) -> bool:
+	return _choice_ids.has(choice_id)
+
 func _select_choice(choice_id: String) -> void:
 	AudioManager.play("select")
 	var cb := _on_choice
@@ -186,6 +244,7 @@ func close() -> void:
 	if not _is_open:
 		return
 	_is_open = false
+	_typing = false
 	visible = false
 	GameState.ui_blocking = false
 	dialogue_closed.emit()
@@ -200,7 +259,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _choice_buttons.is_empty():
 		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
-			_on_next_pressed()
+			if _typing:
+				_finish_typing()
+			else:
+				_on_next_pressed()
 			get_viewport().set_input_as_handled()
 	else:
 		if event is InputEventKey and event.pressed and not event.echo:

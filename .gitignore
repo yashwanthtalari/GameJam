@@ -1,6 +1,8 @@
 # Godot 4+ generated files
 game/.godot/
 game/android/
+game/build/
+game/_testshots/
 
 # Raw downloaded asset archives & partial downloads
 game/assets/_downloads/

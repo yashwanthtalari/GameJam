@@ -2,34 +2,122 @@ extends Node3D
 
 ## Shared helper base for constructing walkable 3D levels from Kenney GLBs with collisions and zone labels.
 
-func spawn_glb(rel_path: String, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE, add_collider_size: Vector3 = Vector3.ZERO, collider_offset: Vector3 = Vector3.ZERO) -> Node3D:
+## Collision layer for interior walls and furniture: the player collides with it, the camera boom does not,
+## so diorama-style rooms stay fully visible from outside instead of the camera snapping in on every wall.
+const INTERIOR_LAYER := 2
+
+## Kenney furniture/interior kit units -> metres (desk top lands at ~0.8 m, like the player capsule expects).
+const FURNITURE_SCALE := 2.1
+
+static var _wood_floor_texture: ImageTexture
+static var _screen_texture: ImageTexture
+static var _grass_textures: Dictionary = {}
+static var _paving_textures: Dictionary = {}
+
+
+# ---------------------------------------------------------------- models
+
+## Spawns a Kenney GLB facing -Z (rotate with rot_y), optionally tinting named materials,
+## adding glowing materials, and fitting a box collider to the model's real bounds.
+## `stretch` overrides uniform scaling (used for 1-unit wall pieces scaled to a room tile).
+func place(rel_path: String, pos: Vector3, rot_y: float = 0.0, scl: float = FURNITURE_SCALE, collide := false, tint: Dictionary = {}, glow: Dictionary = {}, stretch: Vector3 = Vector3.ZERO, interior := true) -> Node3D:
 	var full_path := "res://assets/models/" + rel_path
 	if not ResourceLoader.exists(full_path):
 		push_warning("Missing model: " + full_path)
 		return null
-	var packed: PackedScene = load(full_path)
-	var inst: Node3D = packed.instantiate()
+	var inst: Node3D = (load(full_path) as PackedScene).instantiate()
 	inst.position = pos
-	inst.rotation_degrees = rot_deg
-	inst.scale = scl
+	inst.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	inst.scale = Vector3.ONE * scl if stretch == Vector3.ZERO else stretch
 	add_child(inst)
-
-	if add_collider_size != Vector3.ZERO:
-		var body := StaticBody3D.new()
-		body.position = pos + collider_offset
-		body.rotation_degrees = rot_deg
-		var shape_node := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = add_collider_size
-		shape_node.shape = box
-		body.add_child(shape_node)
-		add_child(body)
+	if not tint.is_empty() or not glow.is_empty():
+		tint_model(inst, tint, glow)
+	if collide:
+		add_box_collider(world_aabb(inst), INTERIOR_LAYER if interior else 1)
 	return inst
+
+
+## Re-colours / lights up surfaces by Kenney material name (wood, carpet, _defaultMat, lamp, ...).
+## Each instance gets its own material copies, so other rooms keep their palette.
+func tint_model(node: Node, tint: Dictionary, glow: Dictionary = {}, glow_energy: float = 1.6) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var src: Material = mi.get_active_material(i)
+			if src == null:
+				continue # surfaces without a material keep the mesh default
+			if not (src is BaseMaterial3D):
+				continue
+			var key := src.resource_name
+			if not (tint.has(key) or glow.has(key)):
+				continue
+			var mat: BaseMaterial3D = src.duplicate()
+			if tint.has(key):
+				mat.albedo_color = tint[key]
+			if glow.has(key):
+				mat.emission_enabled = true
+				mat.emission = glow[key]
+				mat.emission_energy_multiplier = glow_energy
+			mi.set_surface_override_material(i, mat)
+	for c in node.get_children():
+		tint_model(c, tint, glow, glow_energy)
+
+
+## Merged bounds of every mesh under node, in this level's local space (node must be inside the tree).
+func world_aabb(node: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+			var ab: AABB = (n as Node3D).global_transform * (n as MeshInstance3D).mesh.get_aabb()
+			if first:
+				out = ab
+				first = false
+			else:
+				out = out.merge(ab)
+		for c in n.get_children():
+			stack.append(c)
+	return global_transform.affine_inverse() * out
+
+
+func add_box_collider(aabb: AABB, layer: int = 1) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = 0
+	body.position = aabb.get_center()
+	var shape_node := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = aabb.size
+	shape_node.shape = box
+	body.add_child(shape_node)
+	add_child(body)
+	return body
+
+
+## Simple hand-sized collider for things built from primitives.
+func add_collider(center: Vector3, size: Vector3, layer: int = 1, rot_y: float = 0.0) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = 0
+	body.position = center
+	body.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	var shape_node := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape_node.shape = box
+	body.add_child(shape_node)
+	add_child(body)
+
+
+# ---------------------------------------------------------------- ground / roads
 
 func spawn_ground(size_xz: Vector2, color: Color = Color(0.24, 0.38, 0.24)) -> void:
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	body.position = Vector3(0, -0.5, 0)
+	body.collision_mask = 0
 	var col := CollisionShape3D.new()
 	var bshape := BoxShape3D.new()
 	bshape.size = Vector3(size_xz.x, 1.0, size_xz.y)
@@ -40,22 +128,95 @@ func spawn_ground(size_xz: Vector2, color: Color = Color(0.24, 0.38, 0.24)) -> v
 	var bmesh := BoxMesh.new()
 	bmesh.size = Vector3(size_xz.x, 1.0, size_xz.y)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.92
+	mat.albedo_texture = ground_texture(color)
+	mat.uv1_scale = Vector3(size_xz.x / 6.0, size_xz.y / 6.0, 1.0)
+	mat.roughness = 0.94
 	mesh_inst.mesh = bmesh
 	mesh_inst.material_override = mat
 	body.add_child(mesh_inst)
 	add_child(body)
 
-func spawn_zone_sign(text: String, pos: Vector3, tint: Color = Color(1.0, 0.92, 0.65)) -> void:
+## Snaps a placed Node3D vertically so its lowest mesh vertex sits cleanly on target_y.
+func snap_to_y(node: Node3D, target_y: float = 0.0) -> void:
+	var ab := world_aabb(node)
+	node.position.y += target_y - ab.position.y
+
+## Spawns a vehicle GLB snapped cleanly to ground level with a box collider.
+func add_vehicle(model: String, pos: Vector3, rot_y: float = 0.0, scl: float = 1.28) -> Node3D:
+	var inst := place("vehicles/" + model + ".glb", pos, rot_y, scl, false, {}, {}, Vector3.ZERO, false)
+	if inst:
+		snap_to_y(inst, pos.y)
+		add_box_collider(world_aabb(inst), 1)
+	return inst
+
+## Spawns a nature GLB (tree, bush, flower, rock) snapped cleanly to ground level.
+func add_nature(model: String, pos: Vector3, rot_y: float = 0.0, scl: float = 2.0, collide: bool = false) -> Node3D:
+	var inst := place("nature/" + model + ".glb", pos, rot_y, scl, false, {}, {}, Vector3.ZERO, false)
+	if inst:
+		snap_to_y(inst, pos.y)
+		if collide:
+			add_collider(Vector3(pos.x, pos.y + 1.2, pos.z), Vector3(0.45, 2.4, 0.45), 1)
+	return inst
+
+## Spawns a food/drink prop snapped cleanly onto a table or counter surface.
+func add_food(model: String, pos: Vector3, rot_y: float = 0.0, scl: float = 0.7) -> Node3D:
+	var inst := place("food/" + model + ".glb", pos, rot_y, scl, false)
+	if inst:
+		snap_to_y(inst, pos.y)
+	return inst
+
+## Spawns a paved sidewalk strip with textured concrete finish.
+func spawn_sidewalk(center: Vector3, size_xz: Vector2, color: Color = Color(0.7, 0.71, 0.73)) -> void:
+	var mesh_inst := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(size_xz.x, 0.04, size_xz.y)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = paving_texture(color)
+	mat.uv1_scale = Vector3(size_xz.x / 2.5, size_xz.y / 2.5, 1.0)
+	mat.roughness = 0.88
+	mesh_inst.mesh = box
+	mesh_inst.material_override = mat
+	mesh_inst.position = Vector3(center.x, 0.02, center.z)
+	add_child(mesh_inst)
+
+
+## Road tile (6 m squares) centred on pos.
+func spawn_road(model: String, pos: Vector3, rot_y: float = 0.0) -> Node3D:
+	return place("roads/" + model + ".glb", Vector3(pos.x, 0.01, pos.z), rot_y, 0.0, false, {}, {}, Vector3(6, 6, 6), false)
+
+
+# ---------------------------------------------------------------- signs
+
+## Zone sign on a dark plate. Faces +Z before rot_y.
+func spawn_sign(text: String, pos: Vector3, rot_y: float, tint: Color = Color(1.0, 0.92, 0.65)) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	add_child(root)
+
+	var plate := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(text.length() * 0.19 + 0.5, 0.56, 0.08)
+	plate.mesh = box
+	plate.material_override = flat_material(Color(0.15, 0.13, 0.11), 0.6)
+	root.add_child(plate)
+
 	var lbl := Label3D.new()
 	lbl.text = text
-	lbl.position = pos
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 44
-	lbl.outline_size = 10
+	lbl.font_size = 56
+	lbl.pixel_size = 0.0033
+	lbl.outline_size = 0
 	lbl.modulate = tint
-	add_child(lbl)
+	lbl.position = Vector3(0.0, 0.0, 0.05)
+	root.add_child(lbl)
+
+
+## Kept for callers that only know a position: sign facing south (+Z).
+func spawn_zone_sign(text: String, pos: Vector3, tint: Color = Color(1.0, 0.92, 0.65)) -> void:
+	spawn_sign(text, pos, 0.0, tint)
+
+
+# ---------------------------------------------------------------- interactables
 
 func spawn_interactable(script_path: String, node_name: String, pos: Vector3, box_size: Vector3 = Vector3(2.2, 2.0, 2.2), label_height: float = 1.6) -> Node3D:
 	var root := Node3D.new()
@@ -67,13 +228,19 @@ func spawn_interactable(script_path: String, node_name: String, pos: Vector3, bo
 	lbl.name = "Label3D"
 	lbl.position = Vector3(0, label_height, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 32
+	lbl.font_size = 28
+	lbl.pixel_size = 0.004
 	lbl.outline_size = 8
-	lbl.modulate = Color(0.95, 0.97, 1.0)
+	lbl.outline_modulate = Color(0.05, 0.07, 0.1, 0.95)
+	lbl.outline_render_priority = 1
+	lbl.modulate = Color(0.98, 0.96, 0.9)
+	lbl.no_depth_test = true
+	lbl.render_priority = 2
 	root.add_child(lbl)
 
 	var area := Area3D.new()
 	area.name = "Area3D"
+	area.collision_layer = 0
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = box_size
@@ -84,59 +251,357 @@ func spawn_interactable(script_path: String, node_name: String, pos: Vector3, bo
 	add_child(root)
 	return root
 
-func spawn_prop_box(pos: Vector3, size: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, roughness: float = 0.85) -> MeshInstance3D:
+
+# ---------------------------------------------------------------- primitives
+
+func spawn_prop_box(pos: Vector3, size: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, roughness: float = 0.85, emissive: float = 0.0) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
 	mesh_inst.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = roughness
-	mesh_inst.material_override = mat
+	mesh_inst.material_override = flat_material(color, roughness, emissive)
 	mesh_inst.position = pos
 	mesh_inst.rotation_degrees = rot_deg
 	add_child(mesh_inst)
 	return mesh_inst
 
-func spawn_prop_cylinder(pos: Vector3, radius: float, height: float, color: Color, roughness: float = 0.8) -> MeshInstance3D:
+
+func spawn_prop_cylinder(pos: Vector3, radius: float, height: float, color: Color, roughness: float = 0.8, segments: int = 10, rot_deg: Vector3 = Vector3.ZERO, emissive: float = 0.0) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = radius
 	cyl.bottom_radius = radius
 	cyl.height = height
-	cyl.radial_segments = 10
+	cyl.radial_segments = segments
 	mesh_inst.mesh = cyl
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = roughness
-	mesh_inst.material_override = mat
+	mesh_inst.material_override = flat_material(color, roughness, emissive)
 	mesh_inst.position = pos
+	mesh_inst.rotation_degrees = rot_deg
 	add_child(mesh_inst)
 	return mesh_inst
 
-func spawn_warm_light(pos: Vector3, energy: float = 0.8, range_val: float = 8.0, color: Color = Color(1.0, 0.88, 0.72)) -> OmniLight3D:
+
+func flat_material(color: Color, roughness: float = 0.85, emissive: float = 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	if emissive > 0.0:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = emissive
+	return mat
+
+
+func spawn_warm_light(pos: Vector3, energy: float = 0.8, range_val: float = 8.0, color: Color = Color(1.0, 0.88, 0.72), shadows: bool = false) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = pos
 	light.light_color = color
 	light.light_energy = energy
 	light.omni_range = range_val
-	light.shadow_enabled = true
+	light.shadow_enabled = shadows
 	add_child(light)
 	return light
 
-func build_open_room(origin: Vector3, cols: int, rows: int, tile_size: float = 2.4) -> void:
-	for ix in range(cols):
-		for iz in range(rows):
-			spawn_glb("interiors/floorFull.glb", origin + Vector3(ix * tile_size, 0.01, iz * tile_size), Vector3.ZERO, Vector3(tile_size, 1.0, tile_size))
-	# Back wall (north, z = origin.z - tile_size)
-	for ix in range(cols):
-		var wall_model := "interiors/wallWindow.glb" if ix % 2 == 1 else "interiors/wall.glb"
-		spawn_glb(wall_model, origin + Vector3(ix * tile_size, 0.0, -tile_size), Vector3.ZERO, Vector3(tile_size, 2.4, 2.4), Vector3(tile_size, 3.0, 0.2), Vector3(tile_size * 0.5, 1.5, 0))
-	# Left wall (west, x = origin.x)
-	for iz in range(rows):
-		spawn_glb("interiors/wall.glb", origin + Vector3(0.0, 0.0, iz * tile_size), Vector3(0, -90, 0), Vector3(tile_size, 2.4, 2.4), Vector3(0.2, 3.0, tile_size), Vector3(0, 1.5, -tile_size * 0.5))
-	# Right wall (east, x = origin.x + cols * tile_size) with open doorway on front-most segment
-	for iz in range(rows):
-		var right_model := "interiors/wallDoorwayWide.glb" if iz == rows - 1 else "interiors/wallWindow.glb"
-		var col_sz := Vector3.ZERO if iz == rows - 1 else Vector3(0.2, 3.0, tile_size)
-		spawn_glb(right_model, origin + Vector3(cols * tile_size, 0.0, iz * tile_size), Vector3(0, -90, 0), Vector3(tile_size, 2.4, 2.4), col_sz, Vector3(0, 1.5, -tile_size * 0.5))
+
+# ---------------------------------------------------------------- textures
+
+static func ground_texture(base: Color) -> ImageTexture:
+	var key := base.to_html()
+	if _grass_textures.has(key):
+		return _grass_textures[key]
+	var size := 192
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42019
+	for y in size:
+		for x in size:
+			var n := sin(x * 0.14) * cos(y * 0.14) * 0.04 + rng.randf_range(-0.035, 0.035)
+			img.set_pixel(x, y, Color(clampf(base.r + n, 0.0, 1.0), clampf(base.g + n * 1.1, 0.0, 1.0), clampf(base.b + n * 0.8, 0.0, 1.0)))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_grass_textures[key] = tex
+	return tex
+
+static func paving_texture(base: Color) -> ImageTexture:
+	var key := base.to_html()
+	if _paving_textures.has(key):
+		return _paving_textures[key]
+	var size := 128
+	var tile := 32
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 88421
+	for y in size:
+		for x in size:
+			var seam := (x % tile) < 2 or (y % tile) < 2
+			var shade := 0.84 if seam else (1.0 + rng.randf_range(-0.03, 0.03))
+			img.set_pixel(x, y, Color(clampf(base.r * shade, 0.0, 1.0), clampf(base.g * shade, 0.0, 1.0), clampf(base.b * shade, 0.0, 1.0)))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_paving_textures[key] = tex
+	return tex
+
+## Warm plank floor texture, tinted per room. Cached after first use.
+static func wood_floor_texture(base: Color) -> ImageTexture:
+	if _wood_floor_texture != null:
+		return _wood_floor_texture
+	var size := 256
+	var plank_h := 32
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20260411
+	var rows := size / plank_h
+	var row_shade: Array[float] = []
+	var seam_x: Array[int] = []
+	for r in rows:
+		row_shade.append(rng.randf_range(-0.07, 0.07))
+		seam_x.append(int((r % 2) * 64 + rng.randf_range(-20.0, 20.0)))
+	for y in size:
+		var row := y / plank_h
+		for x in size:
+			var shade: float = 1.0 + row_shade[row]
+			shade += sin(x * 0.11 + row * 37.0 + sin(y * 0.9 + row * 3.1) * 1.7) * 0.035
+			if (y % plank_h) < 2 or ((x + seam_x[row]) % 128) < 2:
+				shade *= 0.6
+			img.set_pixel(x, y, Color(base.r * shade, base.g * shade, base.b * shade))
+	img.generate_mipmaps()
+	_wood_floor_texture = ImageTexture.create_from_image(img)
+	return _wood_floor_texture
+
+
+## "Space wallpaper" shown on monitors, like a developer's desktop.
+static func screen_texture() -> ImageTexture:
+	if _screen_texture != null:
+		return _screen_texture
+	var w := 160
+	var h := 90
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for y in h:
+		for x in w:
+			var t := float(y) / float(h)
+			var c := Color(0.05, 0.11, 0.3).lerp(Color(0.16, 0.52, 0.86), t)
+			var nebula := sin(x * 0.07 + 1.3) * cos(y * 0.09 - 0.4)
+			if nebula > 0.55:
+				c = c.lerp(Color(0.95, 0.45, 0.75), (nebula - 0.55) * 0.5)
+			if Vector2(x - 118, y - 56).length() < 17.0:
+				var d := Vector2(x - 118, y - 56).length() / 17.0
+				c = Color(1.0, 0.62, 0.38).lerp(Color(0.75, 0.25, 0.45), d)
+			img.set_pixel(x, y, c)
+	for i in 110:
+		var b := rng.randf_range(0.5, 1.0)
+		img.set_pixel(rng.randi_range(0, w - 1), rng.randi_range(0, h - 1), Color(b, b, b * 0.9))
+	img.generate_mipmaps()
+	_screen_texture = ImageTexture.create_from_image(img)
+	return _screen_texture
+
+
+# ---------------------------------------------------------------- rooms
+
+## Three-walled diorama room. (x0, z0) is the inside corner of the back (north) wall;
+## the room extends +x and +z and is open on the south side so the camera can look in.
+## door_col is the back-wall tile holding the front door, or -1 for none.
+func build_room(x0: float, z0: float, cols: int, rows: int, tile: float = 2.4, door_col: int = -1, palette: Dictionary = {}) -> void:
+	var h := 1.29 * tile
+	var wall_tint := {
+		"_defaultMat": palette.get("wall", Color(0.93, 0.89, 0.82)),
+		"wood": palette.get("trim", Color(0.42, 0.28, 0.19)),
+		"metalDark": Color(0.35, 0.36, 0.4),
+	}
+	var x1 := x0 + cols * tile
+	var stretch := Vector3(tile, tile, tile)
+
+	# Back (north) wall
+	for ix in cols:
+		var model := "interiors/wallDoorwayWide.glb" if ix == door_col else ("interiors/wallWindow.glb" if ix % 2 == 1 else "interiors/wall.glb")
+		place(model, Vector3(x0 + ix * tile, 0.0, z0), 0.0, 0.0, false, wall_tint, {}, stretch)
+		var cx := x0 + (ix + 0.5) * tile
+		if ix == door_col:
+			# Doorway opening is 0.49 units wide; block only the wall either side of it.
+			var side := (tile - 0.49 * tile) * 0.5
+			add_collider(Vector3(cx - tile * 0.5 + side * 0.5, h * 0.5, z0 - 0.06), Vector3(side, h, 0.24), INTERIOR_LAYER)
+			add_collider(Vector3(cx + tile * 0.5 - side * 0.5, h * 0.5, z0 - 0.06), Vector3(side, h, 0.24), INTERIOR_LAYER)
+		else:
+			add_collider(Vector3(cx, h * 0.5, z0 - 0.06), Vector3(tile, h, 0.24), INTERIOR_LAYER)
+
+	# West wall (window frames face into the room)
+	for iz in rows:
+		var model := "interiors/wallWindow.glb" if iz == rows - 1 else "interiors/wall.glb"
+		place(model, Vector3(x0 + 0.12, 0.0, z0 + (iz + 1) * tile), 90.0, 0.0, false, wall_tint, {}, stretch)
+		add_collider(Vector3(x0 + 0.06, h * 0.5, z0 + (iz + 0.5) * tile), Vector3(0.24, h, tile), INTERIOR_LAYER)
+
+	# East wall
+	for iz in rows:
+		var model := "interiors/wallWindow.glb" if iz == rows - 1 else "interiors/wall.glb"
+		place(model, Vector3(x1 - 0.12, 0.0, z0 + iz * tile), -90.0, 0.0, false, wall_tint, {}, stretch)
+		add_collider(Vector3(x1 - 0.06, h * 0.5, z0 + (iz + 0.5) * tile), Vector3(0.24, h, tile), INTERIOR_LAYER)
+
+
+## Wood-plank floor covering the room rectangle (x0..x0+w, z0..z0+d).
+func build_wood_floor(x0: float, z0: float, w: float, d: float, base: Color) -> void:
+	var mesh_inst := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(w, d)
+	mesh_inst.mesh = plane
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = wood_floor_texture(base)
+	mat.uv1_scale = Vector3(w / 2.4, d / 2.4, 1.0)
+	mat.roughness = 0.72
+	mesh_inst.material_override = mat
+	mesh_inst.position = Vector3(x0 + w * 0.5, 0.035, z0 + d * 0.5)
+	add_child(mesh_inst)
+	# Skirt board along the open south edge so the floor reads as a slab, not a decal.
+	spawn_prop_box(Vector3(x0 + w * 0.5, 0.02, z0 + d + 0.07), Vector3(w + 0.3, 0.09, 0.14), base.darkened(0.5))
+
+
+# ---------------------------------------------------------------- room decor
+
+## Table or floor lamp with a warm omni light.
+func add_lamp(pos: Vector3, floor_lamp: bool = false, color: Color = Color(1.0, 0.8, 0.55), energy: float = 1.1, scl: float = FURNITURE_SCALE) -> Node3D:
+	var model := "props/lampRoundFloor.glb" if floor_lamp else "props/lampRoundTable.glb"
+	var lamp := place(model, pos, 0.0, scl, false, {"metal": Color(0.3, 0.27, 0.24)}, {"lamp": color}, Vector3(2.2, 2.2, 2.2))
+	var shade_y := (0.74 if floor_lamp else 0.25) * scl
+	spawn_warm_light(pos + Vector3(0.0, shade_y, -0.08), energy, 5.5 if floor_lamp else 4.0, Color(1.0, 0.82, 0.6))
+	return lamp
+
+
+## Glowing desktop monitor with a wallpaper screen. Faces -Z before rot_y; pos is the model origin
+## (centre of its footprint on the desk surface).
+func add_monitor(pos: Vector3, rot_y: float = 0.0, scl: float = FURNITURE_SCALE) -> void:
+	var m := place("props/computerScreen.glb", pos, rot_y, scl, false, {"metal": Color(0.16, 0.17, 0.2), "metalDark": Color(0.1, 0.1, 0.12)})
+	var quad := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.31 * scl, 0.175 * scl)
+	quad.mesh = q
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture = screen_texture()
+	quad.material_override = mat
+	quad.position = Vector3(0.195 * scl, 0.165 * scl, -0.104 * scl)
+	quad.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	m.add_child(quad)
+
+
+## Floating wall shelf with books and a little plant. Runs along local X with its back at local z = 0,
+## extending toward -Z; the wall's room-side normal is +Z before rot_y.
+func add_wall_shelf(pos: Vector3, rot_y: float, width: float, wood: Color, shelf_items: int = 3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	add_child(root)
+	var shelf := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(width, 0.05, 0.24)
+	shelf.mesh = box
+	shelf.material_override = flat_material(wood, 0.7)
+	root.add_child(shelf)
+	for i in shelf_items:
+		var t := (float(i) + 0.5) / float(shelf_items)
+		var p := Vector3(-width * 0.5 + t * width, 0.03, -0.12)
+		var item: Node3D
+		if i % 2 == 0:
+			item = (load("res://assets/models/props/books.glb") as PackedScene).instantiate() as Node3D
+			item.rotation_degrees = Vector3(0.0, 180.0 + (i * 17) % 25 - 12.0, 0.0)
+			item.scale = Vector3.ONE * 1.5
+		else:
+			item = (load("res://assets/models/props/plantSmall%d.glb" % ((i % 4) / 2 + 1)) as PackedScene).instantiate() as Node3D
+			item.scale = Vector3.ONE * 1.7
+		item.position = p
+		root.add_child(item)
+
+
+## Framed picture. Faces +Z before rot_y; place it just off the wall surface.
+func add_frame(pos: Vector3, rot_y: float, size: Vector2, art: Array[Color], frame_color: Color = Color(0.3, 0.2, 0.13)) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	add_child(root)
+	var frame := MeshInstance3D.new()
+	var fb := BoxMesh.new()
+	fb.size = Vector3(size.x + 0.1, size.y + 0.1, 0.05)
+	frame.mesh = fb
+	frame.material_override = flat_material(frame_color, 0.6)
+	root.add_child(frame)
+	var paper := MeshInstance3D.new()
+	var pb := BoxMesh.new()
+	pb.size = Vector3(size.x, size.y, 0.03)
+	paper.mesh = pb
+	paper.material_override = flat_material(Color(0.97, 0.95, 0.9), 0.9)
+	paper.position = Vector3(0.0, 0.0, 0.025)
+	root.add_child(paper)
+	# A few bold colour blocks: reads as a small abstract print.
+	var n := art.size()
+	for i in n:
+		var bw := size.x / float(n) * 0.8
+		var bh := size.y * (0.45 + 0.2 * float((i * 7) % 3))
+		var block := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(bw, bh, 0.02)
+		block.mesh = bb
+		block.material_override = flat_material(art[i], 0.9)
+		block.position = Vector3(-size.x * 0.5 + size.x / float(n) * (float(i) + 0.5), -size.y * 0.5 + bh * 0.5 + 0.04, 0.045)
+		block.rotation_degrees = Vector3(0.0, 0.0, -4.0 + float((i * 5) % 9))
+		root.add_child(block)
+
+
+## Curtain rod + two cloth panels. pos is the window centre; the wall's room-side normal is +Z before rot_y.
+func add_curtains(pos: Vector3, rot_y: float, color: Color, height: float = 2.1, width: float = 1.6) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	add_child(root)
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = color
+	cloth.roughness = 1.0
+	for side in [-1.0, 1.0]:
+		var panel := MeshInstance3D.new()
+		var pb := BoxMesh.new()
+		pb.size = Vector3(0.28, height, 0.08)
+		panel.mesh = pb
+		panel.material_override = cloth
+		panel.position = Vector3(side * width * 0.5, 0.0, 0.13)
+		root.add_child(panel)
+	var rod := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.018
+	cyl.bottom_radius = 0.018
+	cyl.height = width + 0.4
+	rod.mesh = cyl
+	rod.material_override = flat_material(Color(0.25, 0.18, 0.12), 0.4)
+	rod.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	rod.position = Vector3(0.0, height * 0.5 + 0.06, 0.13)
+	root.add_child(rod)
+
+
+## Honeycomb feature wall of hex tiles. pos is the centre on a wall whose room-side normal is +Z before rot_y.
+func add_hex_wall(pos: Vector3, rot_y: float, cols: int, rows: int, colors: Array[Color], radius: float = 0.17) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	add_child(root)
+	var mats: Array[StandardMaterial3D] = []
+	for c in colors:
+		mats.append(flat_material(c, 0.55))
+	var step_x := radius * 1.74
+	var step_y := radius * 1.5
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * 0.93
+	mesh.bottom_radius = radius * 0.93
+	mesh.height = 0.035
+	mesh.radial_segments = 6
+	for r in rows:
+		for c in cols:
+			var hex := MeshInstance3D.new()
+			hex.mesh = mesh
+			hex.material_override = mats[(r * 7 + c * 3 + (c * r) % 5) % mats.size()]
+			var fade: float = 1.0 - absf(float(r) - float(rows - 1) * 0.5) / float(rows) * 0.9
+			hex.scale = Vector3.ONE * (0.55 + 0.45 * fade)
+			hex.position = Vector3((float(c) - float(cols - 1) * 0.5) * step_x + (step_x * 0.5 if r % 2 == 1 else 0.0), (float(r) - float(rows - 1) * 0.5) * step_y, 0.02)
+			hex.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			root.add_child(hex)
+
+
+## Potted plant with a pot colour of its own.
+func add_plant(pos: Vector3, scl: float = 2.6, pot: Color = Color(0.78, 0.42, 0.3)) -> Node3D:
+	return place("props/pottedPlant.glb", pos, float((int(absf(pos.x * 7.0 + pos.z * 13.0)) % 8) * 45), scl, false, {"wood": pot, "woodDark": pot.darkened(0.75)})

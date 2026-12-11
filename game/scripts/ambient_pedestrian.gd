@@ -2,6 +2,8 @@ extends Node3D
 
 ## Lightweight ambient pedestrian: walks between waypoints, idle pauses, no interaction blocking.
 
+const CharacterColors := preload("res://scripts/character_colors.gd")
+
 @export var model_file: String = "Casual3_Male.glb"
 @export var walk_speed: float = 1.2
 @export var waypoints: Array[Vector3] = []
@@ -26,6 +28,7 @@ func _setup_model() -> void:
 	_visual.scale = Vector3(0.48, 0.48, 0.48)
 	_visual.rotation.y = PI
 	add_child(_visual)
+	CharacterColors.apply(_visual, model_file, tint)
 	_anim = _find_anim(_visual)
 	_play("Idle")
 

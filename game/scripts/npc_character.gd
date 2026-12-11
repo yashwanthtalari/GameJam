@@ -2,6 +2,8 @@ extends "res://scripts/interactable.gd"
 
 ## Base class for animated 3D NPCs with Quaternius character meshes, facing, and emotes.
 
+const CharacterColors := preload("res://scripts/character_colors.gd")
+
 @export var model_file := "Casual2_Male.glb"
 @export var npc_display_name := "NPC"
 @export var default_anim := "Idle"
@@ -22,6 +24,7 @@ func _load_npc_model() -> void:
 	inst.name = "CharacterModel"
 	inst.scale = Vector3(0.52, 0.52, 0.52)
 	add_child(inst)
+	CharacterColors.apply(inst, model_file)
 	_visual = inst
 	_anim_player = _find_anim_player(inst)
 	if _anim_player and _anim_player.has_animation(default_anim):
