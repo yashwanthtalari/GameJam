@@ -1,0 +1,12 @@
+# Godot 4+ generated files
+game/.godot/
+game/android/
+
+# Raw downloaded asset archives & partial downloads
+game/assets/_downloads/
+*.part
+
+# Local logs / OS files
+blender_install.log
+.DS_Store
+Thumbs.db
