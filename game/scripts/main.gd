@@ -1,36 +1,84 @@
-﻿extends Node3D
+extends Node3D
 
-@onready var objective_label: Label = $UI/HUD/Objective
-@onready var prompt_label: Label = $UI/HUD/Prompt
-@onready var stats_label: Label = $UI/HUD/Stats
-@onready var ending_panel: Panel = $UI/HUD/EndingPanel
-@onready var ending_text: RichTextLabel = $UI/HUD/EndingPanel/VBox/EndingText
+## Root coordinator: swaps Level 1 / Level 2 scenes, routes dialogue & HUD, handles pause/journal shortcuts.
+
+@onready var hud: Control = $UI/HUD
+@onready var level_container: Node3D = $LevelContainer
+@onready var player: CharacterBody3D = $Player
+
 var nearby_interactable: Node = null
+var _active_level_node: Node = null
 
 func _ready() -> void:
-	ending_panel.visible = false
-	_update_hud()
-	set_prompt("WASD move | Mouse look (click to capture) | E interact | Esc release mouse")
+	add_to_group("main_controller")
+	hud.start_level_requested.connect(_on_start_level_requested)
+	hud.restart_level_requested.connect(_on_restart_level_requested)
+	_load_level(1, false)
+	hud.show_start_screen()
 
-func _process(_delta: float) -> void:
-	_update_hud()
+func _on_start_level_requested(level_num: int) -> void:
+	if level_num == 1:
+		GameState.reset_for_level1()
+		_load_level(1, false)
+	else:
+		var from_sandbox: bool = not bool(GameState.flags.level_complete)
+		GameState.prepare_level2(from_sandbox)
+		_load_level(2, false)
+
+func _on_restart_level_requested() -> void:
+	if GameState.current_level == 1:
+		GameState.reset_for_level1()
+		_load_level(1, false)
+	else:
+		GameState.prepare_level2(true)
+		_load_level(2, false)
+
+func _load_level(level_num: int, keep_ui_block: bool) -> void:
+	nearby_interactable = null
+	set_prompt("")
+	if _active_level_node:
+		_active_level_node.queue_free()
+		_active_level_node = null
+
+	var scene_path := "res://scenes/Level1.tscn" if level_num == 1 else "res://scenes/Level2.tscn"
+	var packed: PackedScene = load(scene_path)
+	if packed:
+		_active_level_node = packed.instantiate()
+		level_container.add_child(_active_level_node)
+
+	# Place player safely inside their Apartment / Loft
+	if level_num == 1:
+		player.global_position = Vector3(-12.5, 1.0, 9.2)
+	else:
+		player.global_position = Vector3(-14.5, 1.0, 9.2)
+	player.velocity = Vector3.ZERO
+	player.rotation = Vector3.ZERO
+	GameState.ui_blocking = keep_ui_block
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and nearby_interactable and not GameState.flags.level_complete:
+	if hud.dialogue_box.is_open() or hud.is_start_visible():
+		return
+	if event.is_action_pressed("ui_cancel"):
+		hud.toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("journal"):
+		hud.toggle_journal()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("interact") and nearby_interactable and not GameState.ui_blocking:
 		if nearby_interactable.has_method("interact"):
 			nearby_interactable.interact()
-
-func _update_hud() -> void:
-	objective_label.text = "Objective: " + GameState.objective
-	var s = GameState.stats
-	stats_label.text = "Tech:%d  Biz:%d  Comm:%d  Conf:%d  Disc:%d  Money:$%d" % [s.technical_skill, s.business_skill, s.communication, s.confidence, s.discipline, GameState.money]
+			get_viewport().set_input_as_handled()
 
 func set_prompt(text: String) -> void:
-	prompt_label.text = text
+	if hud:
+		hud.set_prompt(text)
 
-func show_ending() -> void:
-	ending_panel.visible = true
-	var helped = GameState.remembers("sam", "helped")
-	var intro = GameState.flags.got_intro
-	ending_text.text = "[b]THE FIRST BREAKTHROUGH[/b]\n\nYou started with one small skill.\nYou practiced, gained confidence, and stepped outside.\n\n" + ("You helped Sam. Because of that, Sam vouched for you.\n" if helped else "You rushed ahead without building trust.\n") + ("Maya introduced you to a real customer because your network trusted you.\n" if intro else "") + "\nYou delivered your first paid project: $%d earned.\n\n[b]Lesson:[/b] A small beginning + real help + trust = opportunity.\nYour network became your helping hand.\n\n(Playable vertical slice complete)" % GameState.money
-	set_prompt("Level complete. You can close the window or keep exploring.")
+func start_dialogue(config: Dictionary) -> void:
+	if hud and hud.dialogue_box:
+		hud.dialogue_box.open_dialogue(config)
+
+func show_ending(level_num: int = 1) -> void:
+	if hud:
+		hud.show_ending(level_num)

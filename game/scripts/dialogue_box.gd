@@ -1,0 +1,215 @@
+extends PanelContainer
+
+## Interactive bottom dialogue box supporting multi-page lines, choice buttons, and keyboard shortcuts.
+
+signal dialogue_closed
+
+var _pages: Array = []
+var _page_index := 0
+var _on_choice: Callable = Callable()
+var _on_finish: Callable = Callable()
+var _is_open := false
+var _choice_buttons: Array[Button] = []
+
+var _speaker_label: Label
+var _role_label: Label
+var _trust_label: Label
+var _body_label: RichTextLabel
+var _choices_box: VBoxContainer
+var _next_button: Button
+var _hint_label: Label
+
+func _ready() -> void:
+	visible = false
+	_build_ui()
+
+func _build_ui() -> void:
+	custom_minimum_size = Vector2(760, 190)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.1, 0.14, 0.94)
+	style.border_color = Color(0.38, 0.72, 0.98, 0.85)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	style.content_margin_left = 22
+	style.content_margin_right = 22
+	style.content_margin_top = 16
+	style.content_margin_bottom = 16
+	add_theme_stylebox_override("panel", style)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	add_child(vbox)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	vbox.add_child(header)
+
+	_speaker_label = Label.new()
+	_speaker_label.add_theme_font_size_override("font_size", 21)
+	_speaker_label.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	header.add_child(_speaker_label)
+
+	_role_label = Label.new()
+	_role_label.add_theme_font_size_override("font_size", 14)
+	_role_label.add_theme_color_override("font_color", Color(0.72, 0.76, 0.84))
+	_role_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(_role_label)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
+
+	_trust_label = Label.new()
+	_trust_label.add_theme_font_size_override("font_size", 13)
+	_trust_label.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
+	header.add_child(_trust_label)
+
+	_body_label = RichTextLabel.new()
+	_body_label.bbcode_enabled = true
+	_body_label.fit_content = true
+	_body_label.scroll_active = false
+	_body_label.custom_minimum_size = Vector2(700, 62)
+	_body_label.add_theme_font_size_override("normal_font_size", 17)
+	_body_label.add_theme_color_override("default_color", Color(0.94, 0.96, 0.99))
+	vbox.add_child(_body_label)
+
+	_choices_box = VBoxContainer.new()
+	_choices_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(_choices_box)
+
+	var footer := HBoxContainer.new()
+	vbox.add_child(footer)
+
+	_hint_label = Label.new()
+	_hint_label.add_theme_font_size_override("font_size", 12)
+	_hint_label.add_theme_color_override("font_color", Color(0.62, 0.67, 0.76))
+	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(_hint_label)
+
+	_next_button = Button.new()
+	_next_button.text = "Continue [E]"
+	_next_button.custom_minimum_size = Vector2(140, 34)
+	_next_button.pressed.connect(_on_next_pressed)
+	footer.add_child(_next_button)
+
+func is_open() -> bool:
+	return _is_open
+
+func open_dialogue(config: Dictionary) -> void:
+	_speaker_label.text = str(config.get("speaker", "Someone"))
+	_role_label.text = str(config.get("role", ""))
+	_trust_label.text = str(config.get("trust_text", ""))
+	_pages = config.get("pages", [])
+	_on_choice = config.get("on_choice", Callable())
+	_on_finish = config.get("on_finish", Callable())
+	_page_index = 0
+	if _pages.is_empty():
+		return
+	_is_open = true
+	visible = true
+	GameState.ui_blocking = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	AudioManager.play("open")
+	_render_page()
+
+func _render_page() -> void:
+	for child in _choices_box.get_children():
+		child.queue_free()
+	_choice_buttons.clear()
+
+	var raw_page = _pages[_page_index]
+	var text_str := ""
+	var choices: Array = []
+	if raw_page is Dictionary:
+		text_str = str(raw_page.get("text", ""))
+		choices = raw_page.get("choices", [])
+	else:
+		text_str = str(raw_page)
+
+	_body_label.text = text_str
+
+	if not choices.is_empty():
+		_next_button.visible = false
+		_hint_label.text = "Choose an option (click or press 1-%d)  |  Esc to close" % choices.size()
+		for i in range(choices.size()):
+			var c: Dictionary = choices[i]
+			var btn := Button.new()
+			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			btn.text = "%d. %s" % [i + 1, str(c.get("label", "Option"))]
+			btn.disabled = bool(c.get("disabled", false))
+			var btn_style := StyleBoxFlat.new()
+			btn_style.bg_color = Color(0.14, 0.2, 0.3, 0.95)
+			btn_style.border_color = Color(0.36, 0.65, 0.92, 0.65)
+			btn_style.set_border_width_all(1)
+			btn_style.set_corner_radius_all(8)
+			btn_style.content_margin_left = 14
+			btn_style.content_margin_right = 14
+			btn_style.content_margin_top = 8
+			btn_style.content_margin_bottom = 8
+			btn.add_theme_stylebox_override("normal", btn_style)
+			var hover_style := btn_style.duplicate()
+			hover_style.bg_color = Color(0.2, 0.31, 0.46, 1.0)
+			btn.add_theme_stylebox_override("hover", hover_style)
+			var choice_id := str(c.get("id", ""))
+			btn.pressed.connect(func(): _select_choice(choice_id))
+			_choices_box.add_child(btn)
+			_choice_buttons.append(btn)
+		if not _choice_buttons.is_empty() and not _choice_buttons[0].disabled:
+			_choice_buttons[0].grab_focus()
+	else:
+		_next_button.visible = true
+		var is_last := _page_index >= _pages.size() - 1
+		_next_button.text = "Done [E]" if is_last else "Next [E]"
+		_hint_label.text = "Press E / Space / Enter to continue"
+
+func _on_next_pressed() -> void:
+	if not _is_open:
+		return
+	if _page_index < _pages.size() - 1:
+		_page_index += 1
+		AudioManager.play("tick")
+		_render_page()
+	else:
+		var finish_cb := _on_finish
+		close()
+		if finish_cb.is_valid():
+			finish_cb.call()
+
+func _select_choice(choice_id: String) -> void:
+	AudioManager.play("select")
+	var cb := _on_choice
+	close()
+	if cb.is_valid():
+		cb.call(choice_id)
+
+func close() -> void:
+	if not _is_open:
+		return
+	_is_open = false
+	visible = false
+	GameState.ui_blocking = false
+	dialogue_closed.emit()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _is_open:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		AudioManager.play("close")
+		close()
+		get_viewport().set_input_as_handled()
+		return
+	if _choice_buttons.is_empty():
+		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
+			_on_next_pressed()
+			get_viewport().set_input_as_handled()
+	else:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var idx := -1
+			match event.keycode:
+				KEY_1: idx = 0
+				KEY_2: idx = 1
+				KEY_3: idx = 2
+				KEY_4: idx = 3
+			if idx >= 0 and idx < _choice_buttons.size() and not _choice_buttons[idx].disabled:
+				_choice_buttons[idx].emit_signal("pressed")
+				get_viewport().set_input_as_handled()

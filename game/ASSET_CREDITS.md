@@ -5,11 +5,12 @@
 
 | Resource | Source | License | How used | Notes |
 |---|---|---|---|---|
-| Ultimate Animated Character Pack | https://quaternius.com/packs/ultimatedanimatedcharacter.html | CC0 | Player/NPC characters + animations | Downloaded during prep |
-| Ultimate House Interior Pack | https://quaternius.com/packs/ultimatehomeinterior.html | CC0 | Apartment/cafe/coworking interiors |  |
-| Furniture Pack | https://quaternius.com/packs/furniture.html | CC0 | Props/furniture |  |
-| City Kit (Suburban) | https://kenney.nl/assets/city-kit-suburban | CC0 | Neighbourhood buildings |  |
-| City Kit (Roads) | https://kenney.nl/assets/city-kit-roads | CC0 | Streets/roads |  |
+| Ultimate Animated Character Pack | https://quaternius.com/packs/ultimatedanimatedcharacter.html | CC0 | Player/NPC characters + animations (exported to GLB) | Exported via Blender CLI |
+| Furniture Kit | https://kenney.nl/assets/furniture-kit | CC0 | Apartment/cafe/coworking furniture, walls, props | Downloaded & organized |
+| City Kit (Suburban) | https://kenney.nl/assets/city-kit-suburban | CC0 | Neighbourhood buildings, trees, paths | Downloaded & organized |
+| City Kit (Commercial) | https://kenney.nl/assets/city-kit-commercial | CC0 | Cafe, coworking, office & shop buildings | Downloaded & organized |
+| City Kit (Roads) | https://kenney.nl/assets/city-kit-roads | CC0 | Streets, sidewalks, streetlights, signs | Downloaded & organized |
+| Interface Sounds & UI Audio | https://kenney.nl/assets/interface-sounds | CC0 | UI clicks, dialogue blips, progression chimes | Downloaded & organized |
 
 ## AI disclosure (template)
 - Tool: OpenCode (+ model used in session)

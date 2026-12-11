@@ -1,4 +1,4 @@
-﻿[application]
+[application]
 
 config/name="ONE MORE DAY"
 run/main_scene="res://scenes/Main.tscn"
@@ -8,6 +8,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameState="*res://scripts/game_state.gd"
+AudioManager="*res://scripts/audio_manager.gd"
 
 [display]
 
@@ -21,6 +22,8 @@ move_back={"deadzone":0.5,"events":[{"type":"key","keycode":83,"physical_keycode
 move_left={"deadzone":0.5,"events":[{"type":"key","keycode":65,"physical_keycode":65,"unicode":97,"echo":false,"script":null},{"type":"key","keycode":4194319,"physical_keycode":4194319,"unicode":0,"echo":false,"script":null}]}
 move_right={"deadzone":0.5,"events":[{"type":"key","keycode":68,"physical_keycode":68,"unicode":100,"echo":false,"script":null},{"type":"key","keycode":4194321,"physical_keycode":4194321,"unicode":0,"echo":false,"script":null}]}
 interact={"deadzone":0.5,"events":[{"type":"key","keycode":69,"physical_keycode":69,"unicode":101,"echo":false,"script":null}]}
+sprint={"deadzone":0.5,"events":[{"type":"key","keycode":4194325,"physical_keycode":4194325,"unicode":0,"echo":false,"script":null}]}
+journal={"deadzone":0.5,"events":[{"type":"key","keycode":74,"physical_keycode":74,"unicode":106,"echo":false,"script":null},{"type":"key","keycode":4194306,"physical_keycode":4194306,"unicode":0,"echo":false,"script":null}]}
 
 [rendering]
 
