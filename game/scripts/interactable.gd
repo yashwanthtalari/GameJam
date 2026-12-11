@@ -1,18 +1,22 @@
 extends Node3D
 
-## Base interactable supporting proximity prompt, Label3D badge, and main dialogue routing.
+## Base interactable supporting proximity prompt, distance-gated Label3D badge, 3D reward popups, and dialogue routing.
 
 @onready var label3d: Label3D = $Label3D
 @onready var area: Area3D = $Area3D
 @export var prompt := "Press E"
 @export var badge_text := ""
+@export var badge_visible_distance := 5.6
+
 var player_inside := false
 var main: Node3D
+var _player_ref: Node3D = null
 
 func _ready() -> void:
 	main = get_tree().get_first_node_in_group("main_controller")
 	if not main:
 		main = get_tree().current_scene
+	_player_ref = get_tree().get_first_node_in_group("player") as Node3D
 	if area:
 		area.body_entered.connect(_on_body_entered)
 		area.body_exited.connect(_on_body_exited)
@@ -21,6 +25,24 @@ func _ready() -> void:
 	GameState.state_changed.connect(_on_state_changed)
 	_refresh_badge()
 	_tint_badge()
+	_update_badge_visibility()
+
+func _process(_delta: float) -> void:
+	_update_badge_visibility()
+
+func _update_badge_visibility() -> void:
+	if not label3d:
+		return
+	if GameState.ui_blocking:
+		label3d.visible = false
+		return
+	if not is_instance_valid(_player_ref):
+		_player_ref = get_tree().get_first_node_in_group("player") as Node3D
+	if not _player_ref:
+		label3d.visible = false
+		return
+	var dist_sq := global_position.distance_squared_to(_player_ref.global_position)
+	label3d.visible = player_inside or dist_sq <= (badge_visible_distance * badge_visible_distance)
 
 func _on_state_changed() -> void:
 	_refresh_badge()
@@ -60,3 +82,24 @@ func interact() -> void:
 
 func _do_interact() -> void:
 	pass
+
+func spawn_popup(text: String, tint: Color = Color(1.0, 0.88, 0.42)) -> void:
+	var pop := Label3D.new()
+	pop.text = text
+	pop.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	pop.font_size = 38
+	pop.pixel_size = 0.0045
+	pop.outline_size = 8
+	pop.outline_modulate = Color(0.05, 0.07, 0.1, 0.95)
+	pop.outline_render_priority = 1
+	pop.render_priority = 3
+	pop.no_depth_test = true
+	pop.modulate = tint
+	pop.position = Vector3(0.0, 2.0, 0.0)
+	add_child(pop)
+	var tw := pop.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pop, "position:y", 3.1, 1.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pop, "modulate:a", 0.0, 1.15).set_delay(0.25)
+	tw.set_parallel(false)
+	tw.tween_callback(pop.queue_free)

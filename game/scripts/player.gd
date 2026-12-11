@@ -19,12 +19,12 @@ var _step_timer := 0.0
 @onready var camera: Camera3D = $CamPivot/SpringArm3D/Camera3D
 
 var room_camera_locked := false
-var _default_spring_length := 4.2
-var _outdoor_zoom := 5.2
-var _target_spring_length := 5.2
+var _default_spring_length := 5.4
+var _outdoor_zoom := 5.4
+var _target_spring_length := 5.4
 var _default_cam_local_pos := Vector3.ZERO
 var _default_cam_local_rot := Vector3.ZERO
-var _default_pivot_rot := Vector3.ZERO
+var _default_pivot_rot := Vector3(deg_to_rad(-22), 0.0, 0.0)
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -84,10 +84,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif not room_camera_locked and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_outdoor_zoom = clampf(_outdoor_zoom - 0.45, 3.4, 7.6)
+			_outdoor_zoom = clampf(_outdoor_zoom - 0.45, 3.8, 7.8)
 			_target_spring_length = _outdoor_zoom
 		elif not room_camera_locked and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_outdoor_zoom = clampf(_outdoor_zoom + 0.45, 3.4, 7.6)
+			_outdoor_zoom = clampf(_outdoor_zoom + 0.45, 3.8, 7.8)
 			_target_spring_length = _outdoor_zoom
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if room_camera_locked:
@@ -95,19 +95,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens: float = GameState.mouse_sensitivity
 		rotate_y(-event.relative.x * sens)
 		cam_pivot.rotate_x(-event.relative.y * sens)
-		cam_pivot.rotation.x = clamp(cam_pivot.rotation.x, deg_to_rad(-42), deg_to_rad(28))
+		cam_pivot.rotation.x = clamp(cam_pivot.rotation.x, deg_to_rad(-45), deg_to_rad(15))
 
 func set_room_camera(active: bool) -> void:
 	room_camera_locked = active
 	if active:
 		# Top-tilt fixed view for interior rooms.
-		_target_spring_length = 5.8
-		cam_pivot.rotation = Vector3(deg_to_rad(-58), 0.0, 0.0)
+		_target_spring_length = 6.0
+		cam_pivot.rotation = Vector3(deg_to_rad(-55), 0.0, 0.0)
 		camera.rotation = Vector3.ZERO
-		camera.position = Vector3(0.0, 0.0, 0.0)
+		camera.position = Vector3.ZERO
 	else:
 		_target_spring_length = _outdoor_zoom
-		cam_pivot.rotation.x = clamp(_default_pivot_rot.x, deg_to_rad(-42), deg_to_rad(28))
+		cam_pivot.rotation.x = clamp(_default_pivot_rot.x, deg_to_rad(-45), deg_to_rad(15))
 		cam_pivot.rotation.y = _default_pivot_rot.y
 		camera.position = _default_cam_local_pos
 		camera.rotation = _default_cam_local_rot
