@@ -5,8 +5,15 @@ game/android/
 # Raw downloaded asset archives & partial downloads
 game/assets/_downloads/
 *.part
+*.zip
+*.usdz
+Low_Poly_Nature_Pack*
+blender/
 
 # Local logs / OS files
 blender_install.log
 .DS_Store
 Thumbs.db
+
+# Test screenshot copies
+game/_testshots/

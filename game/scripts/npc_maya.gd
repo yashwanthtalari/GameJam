@@ -1,6 +1,6 @@
 extends "res://scripts/npc_character.gd"
 
-## Maya (Community Lead at Coworking Space in Level 1 & Level 2).
+## Maya (Community Lead). Level 1: unlocks prototype step after Sam trust, then points to opportunity.
 
 func _ready() -> void:
 	model_file = "Casual_Female.glb"
@@ -12,9 +12,11 @@ func _refresh_badge() -> void:
 	if not label3d:
 		return
 	if GameState.current_level == 1:
-		if GameState.flags.got_intro:
-			label3d.text = "Maya [✓]"
-		elif GameState.flags.built_prototype:
+		if GameState.flags.first_customer:
+			label3d.text = "Maya (mentor)"
+		elif GameState.flags.met_maya:
+			label3d.text = "Maya (connected)"
+		elif GameState.flags.helped_npc:
 			label3d.text = "Maya [!]"
 		else:
 			label3d.text = "Maya (Community Lead)"
@@ -23,73 +25,97 @@ func _refresh_badge() -> void:
 
 func _do_interact() -> void:
 	if GameState.current_level == 2:
-		main.start_dialogue({
-			"speaker": "Maya",
-			"role": "Downtown Coworking Lead",
-			"pages": [
-				"Welcome to the Downtown Coworking Hub! Look for Leo nearby—they're trying to ship their first prototype just like you were a few days ago.",
-				"Also, once your Reputation hits 5+, Priya over at the Tech Hub takes pitch meetings for real studio retainers."
-			]
-		})
+		_do_level2()
 		return
 
+	# Before helping Sam / no real problem context.
+	if not GameState.flags.helped_npc:
+		main.start_dialogue({
+			"speaker": "Maya",
+			"role": "Community Lead",
+			"pages": [
+				"Hey, welcome to the Coworking Space. I like the energy.",
+				"But I only connect people to real opportunities when I've seen them help someone for real.",
+				"Go talk to people in the neighborhood first. Sam near the shops could use a hand."
+			]
+		})
+		GameState.notify("Maya wants proof of real help before opening doors.", "info")
+		return
+
+	# Helped Sam, but hasn't met/unlocked with Maya yet.
+	if not GameState.flags.met_maya:
+		var trust := int(GameState.get_memory("sam", "trust", 0))
+		GameState.set_flag("met_maya", true)
+		GameState.remember("maya", "met", true)
+		GameState.remember("maya", "saw_sam_trust", trust >= 2)
+		AudioManager.play("trust")
+		main.start_dialogue({
+			"speaker": "Maya",
+			"role": "Community Lead",
+			"trust_text": "Sam trust: %d/3" % trust,
+			"pages": [
+				"Sam mentioned you actually helped with his broken mobile order form. That matters around here.",
+				"People don't need big talk - they need someone who shows up.",
+				"Use the Prototype Desk here. Build a small Shop Page kit based on what Sam needed. Then go show it to him."
+			]
+		})
+		GameState.set_objective("Build your prototype at the Coworking Prototype Desk.")
+		return
+
+	# Met Maya, prototype not built yet.
 	if not GameState.flags.built_prototype:
 		main.start_dialogue({
 			"speaker": "Maya",
 			"role": "Community Lead",
 			"pages": [
-				"Welcome to the Coworking Space! Love the energy, though I only connect builders after they have a working prototype to show. Use the Prototype Desk nearby once you've talked to folks outside."
+				"The Prototype Desk is ready for you.",
+				"Build something small and useful. A real problem you already understand is the best starting point."
 			]
 		})
+		GameState.set_objective("Build your prototype at the Coworking Prototype Desk.")
 		return
 
-	if not GameState.flags.got_intro:
-		var sam_helped := GameState.remembers("sam", "helped")
-		var sam_trust := int(GameState.get_memory("sam", "trust", 0))
-		if sam_helped and sam_trust >= 2:
-			main.start_dialogue({
-				"speaker": "Maya",
-				"role": "Community Lead",
-				"trust_text": "Referral: Sam (Trusted)",
-				"pages": [
-					"Oh, nice Shop Page kit! Sam actually texted me earlier saying you rescued his shop's mobile page without charging him a dime.",
-					{
-						"text": "Because Sam vouched for your character—not just your code—how do you want to frame this for the Cafe Owner next door?",
-						"choices": [
-							{"label": "Pitch it as a quick, friendly menu & hours page (+1 Biz, +1 Comm)", "id": "pitch_friendly"},
-							{"label": "Pitch it as a full digital storefront kit (+2 Biz)", "id": "pitch_bold"}
-						]
-					}
-				],
-				"on_choice": func(cid: String):
-					GameState.set_flag("demoed_product", true)
-					GameState.set_flag("got_intro", true)
-					GameState.remember("maya", "saw_demo", true)
-					GameState.remember("maya", "intro_given", true)
-					GameState.add_reputation(2)
-					if cid == "pitch_friendly":
-						GameState.add_stat("business_skill", 1)
-						GameState.add_stat("communication", 1)
-						GameState.remember("maya", "pitch_style", "friendly")
-					else:
-						GameState.add_stat("business_skill", 2)
-						GameState.remember("maya", "pitch_style", "bold")
-					play_emote("Victory")
-					AudioManager.play("trust")
-					GameState.notify("Maya introduced you to the Cafe Owner!", "skill")
-					GameState.set_objective("Walk to the Corner Cafe and pitch the Cafe Owner (E).")
-			})
-		else:
-			main.start_dialogue({
-				"speaker": "Maya",
-				"role": "Community Lead",
-				"pages": [
-					"Your prototype looks solid, though nobody in our neighborhood knows you yet. Help Sam down the street first—trust opens doors faster than cold pitches!"
-				]
-			})
-	else:
+	# Prototype built, not demoed to Sam yet.
+	if not GameState.flags.demoed_product:
 		main.start_dialogue({
 			"speaker": "Maya",
 			"role": "Community Lead",
-			"pages": ["The Cafe Owner is expecting you over at the Corner Cafe! Go make your pitch."]
+			"pages": [
+				"Nice - you built it. But don't stop at building.",
+				"Go show Sam. A prototype only becomes an opportunity when someone real sees the value."
+			]
 		})
+		GameState.set_objective("Show your prototype to Sam (demonstrate it).")
+		return
+
+	# Demoed to Sam / opportunity unlocked.
+	if not GameState.flags.first_customer:
+		main.start_dialogue({
+			"speaker": "Maya",
+			"role": "Community Lead",
+			"pages": [
+				"Sam vouched for you. That trust opened a door.",
+				"The Cafe Owner nearby needs a simple page. Be clear, be honest, and show what you can do."
+			]
+		})
+		GameState.set_objective("Talk to the Cafe Owner and pitch your service.")
+		return
+
+	main.start_dialogue({
+		"speaker": "Maya",
+		"role": "Community Lead",
+		"pages": [
+			"You earned this. Small skill, real help, real trust - that's how momentum starts."
+		]
+	})
+
+func _do_level2() -> void:
+	main.start_dialogue({
+		"speaker": "Maya",
+		"role": "Downtown Coworking Lead",
+		"pages": [
+			"Welcome to the Downtown Coworking Hub.",
+			"Look for Leo nearby - they're trying to ship their first prototype, just like you once were.",
+			"Once your Reputation hits 5+, Priya at the Tech Hub takes real pitch meetings."
+		]
+	})

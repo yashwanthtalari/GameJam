@@ -10,6 +10,7 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim_player: AnimationPlayer = null
 var _visual_root: Node3D = null
 var _current_anim := ""
+var _step_timer := 0.0
 
 @onready var cam_pivot: Node3D = $CamPivot
 @onready var camera: Camera3D = $CamPivot/SpringArm3D/Camera3D

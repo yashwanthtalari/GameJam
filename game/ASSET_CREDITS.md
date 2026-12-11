@@ -1,4 +1,4 @@
-﻿# ASSET_CREDITS.md (template - fill as you download/use)
+# ASSET_CREDITS.md (template - fill as you download/use)
 
 > Download pre-existing assets is permitted by the jam rules IF we have licenses, credit creators, and declare what was reused.
 > Do NOT build the game before the official 48-hour window. This repo is prep/tooling only until jam start.
@@ -20,3 +20,6 @@
 ## Reuse declaration
 - Pre-made 3D assets: listed above (not created during jam).
 - Original during jam: gameplay code, story/dialogue, level design/composition, progression systems, UI, balancing.
+
+| Procedural ambient music loops (menu/apartment/learning/neighbourhood/dialogue/prototype/victory/ending) | Generated in-project (Python/wave synthesis) | Original / project-created (CC0-equivalent) | Background music states | Created during dev |
+| Kenney UI Audio SFX (ogg) | https://kenney.nl/assets/ui-audio | CC0 | UI/feedback/progression SFX | |

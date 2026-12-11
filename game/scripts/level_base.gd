@@ -26,7 +26,7 @@ func spawn_glb(rel_path: String, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO, 
 		add_child(body)
 	return inst
 
-func spawn_ground(size_xz: Vector2, color: Color = Color(0.28, 0.45, 0.28)) -> void:
+func spawn_ground(size_xz: Vector2, color: Color = Color(0.24, 0.38, 0.24)) -> void:
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	body.position = Vector3(0, -0.5, 0)
@@ -83,6 +83,46 @@ func spawn_interactable(script_path: String, node_name: String, pos: Vector3, bo
 
 	add_child(root)
 	return root
+
+func spawn_prop_box(pos: Vector3, size: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, roughness: float = 0.85) -> MeshInstance3D:
+	var mesh_inst := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_inst.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	mesh_inst.material_override = mat
+	mesh_inst.position = pos
+	mesh_inst.rotation_degrees = rot_deg
+	add_child(mesh_inst)
+	return mesh_inst
+
+func spawn_prop_cylinder(pos: Vector3, radius: float, height: float, color: Color, roughness: float = 0.8) -> MeshInstance3D:
+	var mesh_inst := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 10
+	mesh_inst.mesh = cyl
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	mesh_inst.material_override = mat
+	mesh_inst.position = pos
+	add_child(mesh_inst)
+	return mesh_inst
+
+func spawn_warm_light(pos: Vector3, energy: float = 0.8, range_val: float = 8.0, color: Color = Color(1.0, 0.88, 0.72)) -> OmniLight3D:
+	var light := OmniLight3D.new()
+	light.position = pos
+	light.light_color = color
+	light.light_energy = energy
+	light.omni_range = range_val
+	light.shadow_enabled = true
+	add_child(light)
+	return light
 
 func build_open_room(origin: Vector3, cols: int, rows: int, tile_size: float = 2.4) -> void:
 	for ix in range(cols):

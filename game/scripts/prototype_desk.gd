@@ -11,9 +11,11 @@ func _refresh_badge() -> void:
 		return
 	if GameState.current_level == 1:
 		if GameState.flags.built_prototype:
-			label3d.text = "Prototype Desk [✓]"
-		elif GameState.flags.helped_npc:
+			label3d.text = "Prototype Desk (done)"
+		elif GameState.flags.met_maya:
 			label3d.text = "Prototype Desk [!]"
+		elif GameState.flags.helped_npc:
+			label3d.text = "Prototype Desk (see Maya)"
 		else:
 			label3d.text = "Prototype Desk"
 	else:
@@ -30,8 +32,19 @@ func _interact_level1() -> void:
 		main.start_dialogue({
 			"speaker": "Coworking Prototype Desk",
 			"role": "Shared Workspace",
-			"pages": ["Before building a real product kit, talk to Sam outside. Real problems make better prototypes!"]
+			"pages": ["The desk is available, but first talk to people outside and understand a real problem. Start with Sam near the shop street."]
 		})
+		return
+	if not GameState.flags.met_maya:
+		main.start_dialogue({
+			"speaker": "Coworking Prototype Desk",
+			"role": "Shared Workspace",
+			"pages": [
+				"You've got a real problem to solve. Good.",
+				"Check in with Maya at the coworking lounge before using this desk - she helps connect people to the right opportunities."
+			]
+		})
+		GameState.set_objective("Meet Maya at the Coworking lounge (she can unlock the next step).")
 		return
 	if not GameState.flags.built_prototype:
 		main.start_dialogue({
@@ -39,10 +52,10 @@ func _interact_level1() -> void:
 			"role": "Shop Page Kit",
 			"pages": [
 				{
-					"text": "Inspired by Sam's shop issue, you have a clear idea for a reusable 'Local Shop Page' starter kit. Build it now?",
+					"text": "Maya gave you the green light. Based on Sam's broken mobile order form, build a small reusable 'Shop Page' kit?",
 					"choices": [
 						{"label": "Build the Shop Page kit (-20 Energy | +2 Tech, +1 Biz, +1 Disc)", "id": "build"},
-						{"label": "Save energy first", "id": "cancel"}
+						{"label": "Not yet", "id": "cancel"}
 					]
 				}
 			],
@@ -53,14 +66,14 @@ func _interact_level1() -> void:
 					GameState.add_stat("business_skill", 1)
 					GameState.add_stat("discipline", 1)
 					AudioManager.play("skill_up")
-					GameState.notify("Prototype Kit Ready!", "skill")
-					GameState.set_objective("Show your Shop Page prototype to Maya at the Coworking lounge.")
+					GameState.notify("Prototype built. Show it to Sam.", "skill")
+					GameState.set_objective("Show your Shop Page prototype to Sam (demonstrate how it helps).")
 		})
 	else:
 		main.start_dialogue({
 			"speaker": "Coworking Prototype Desk",
 			"role": "Shop Page Kit",
-			"pages": ["Your 'Shop Page' prototype is ready to demo! Go talk to Maya nearby."]
+			"pages": ["Your 'Shop Page' prototype is ready. Go show Sam what you built, then follow the opportunity it creates."]
 		})
 
 func _interact_level2() -> void:

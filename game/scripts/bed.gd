@@ -9,6 +9,7 @@ func _ready() -> void:
 func _refresh_badge() -> void:
 	if label3d:
 		label3d.text = "Bed (Sleep -> Day %d)" % (GameState.day + 1)
+		label3d.position.y = 1.2
 
 func _do_interact() -> void:
 	main.start_dialogue({
