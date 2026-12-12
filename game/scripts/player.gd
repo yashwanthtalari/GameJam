@@ -138,6 +138,12 @@ func play_emote(anim_name: String) -> void:
 	)
 
 ## Shared look delta used by BOTH the captured mouse and the touch drag-look.
+## Small hop for the mobile chevron button.
+func try_jump() -> void:
+	if is_on_floor() and not GameState.ui_blocking and not panorama_mode:
+		velocity.y = 4.4
+		AudioManager.play("tick", -10.0, 1.4)
+
 func apply_look_delta(rel: Vector2) -> void:
 	if room_camera_locked:
 		return

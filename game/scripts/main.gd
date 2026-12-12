@@ -782,7 +782,11 @@ func _apply_time_of_day() -> void:
 	var angle: float = lerp(-15.0, -165.0, _day_time)
 	var height: float = sin(_day_time * PI)
 	sun.rotation_degrees = Vector3(angle, -30.0 + sin(_day_time * TAU) * 18.0, 0.0)
-	sun.light_energy = lerp(0.38, 1.15, clampf(height, 0.0, 1.0))
+	# Mobile brightness normalization: the Compatibility renderer + candy grade
+	# (exposure 1.06 / saturation 1.26 tuned for desktop Forward+) renders blown
+	# out on phones. Pull exposure/saturation/sun down to a normal, calm grade.
+	var is_mobile: bool = OS.has_feature("mobile")
+	sun.light_energy = lerp(0.38, 1.15, clampf(height, 0.0, 1.0)) * (0.82 if is_mobile else 1.0)
 	sun.light_color = Color.from_hsv(lerp(0.07, 0.11, height), lerp(0.30, 0.08, height), 1.0)
 	var env := world_env.environment
 	if env:
@@ -797,7 +801,12 @@ func _apply_time_of_day() -> void:
 			sky_mat.sky_horizon_color = hor_night.lerp(hor_day, clampf(height + 0.1, 0.0, 1.0))
 			sky_mat.ground_horizon_color = Color(0.22, 0.24, 0.28).lerp(Color(0.55, 0.62, 0.58), clampf(height + 0.1, 0.0, 1.0))
 			env.fog_light_color = sky_mat.sky_horizon_color.lerp(Color(1.0, 0.88, 0.72), 0.28)
-		env.ambient_light_energy = lerp(0.46, 0.74, clampf(height + 0.1, 0.0, 1.0))
+		env.ambient_light_energy = lerp(0.46, 0.74, clampf(height + 0.1, 0.0, 1.0)) * (0.85 if is_mobile else 1.0)
+		if is_mobile:
+			env.tonemap_exposure = 0.9
+			env.adjustment_enabled = true
+			env.adjustment_saturation = 1.08
+			env.adjustment_contrast = 1.02
 
 func _run_auto_test() -> void:
 	GameState.reset_for_level1()

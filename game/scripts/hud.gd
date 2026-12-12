@@ -48,6 +48,10 @@ var _growth_trust_box: VBoxContainer
 var start_overlay: ColorRect
 var continue_btn: Button
 var pause_overlay: ColorRect
+var bug_overlay: ColorRect
+var _bug_text: TextEdit
+var _bug_name: LineEdit
+var _bug_status: Label
 var settings_overlay: ColorRect
 var credits_overlay: ColorRect
 var journal_overlay: ColorRect
@@ -321,6 +325,7 @@ func _build_hud() -> void:
 	_build_start_overlay()
 	_build_pause_overlay()
 	_build_settings_overlay()
+	_build_bug_overlay()
 	_build_credits_overlay()
 	_build_journal_overlay()
 	_build_ending_panel()
@@ -723,6 +728,7 @@ func _is_any_modal_open() -> bool:
 	var trek_open: bool = trek_minigame != null and trek_minigame.is_active()
 	var map_open: bool = map_overlay != null and map_overlay.visible
 	var customize_open: bool = customize_overlay != null and customize_overlay.visible
+	var bug_open: bool = bug_overlay != null and bug_overlay.visible
 	if cinematic_hide_hud:
 		return true
 	return (
@@ -738,6 +744,7 @@ func _is_any_modal_open() -> bool:
 		or trek_open
 		or map_open
 		or customize_open
+		or bug_open
 	)
 
 func _process(delta: float) -> void:
@@ -843,8 +850,9 @@ func _build_start_overlay() -> void:
 		start_overlay.add_child(dim)
 
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.offset_top = 130  # sit "in between" the sun/logo (top) and skyline (bottom)
+	center.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	center.offset_top = -460  # button cluster low-center, over the skyline base
+	center.offset_bottom = -18
 	start_overlay.add_child(center)
 
 	# Translucent control cluster — all buttons live here, over the art.
@@ -857,13 +865,7 @@ func _build_start_overlay() -> void:
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 
-	var sub := Label.new()
-	sub.text = "Start with one small skill. Help someone genuinely.\nTurn trust into your first breakthrough — and keep growing."
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.add_theme_font_size_override("font_size", 15)
-	sub.add_theme_color_override("font_color", Color(0.84, 0.89, 0.96))
-	v.add_child(sub)
+	# (Subtitle removed for a clean full-art title — the art carries the pitch.)
 
 	continue_btn = Button.new()
 	continue_btn.custom_minimum_size = Vector2(0, 42)
@@ -919,6 +921,7 @@ func _build_start_overlay() -> void:
 
 	var mode_btn := Button.new()
 	mode_btn.name = "ModeButton"
+	mode_btn.visible = false  # hidden from the clean title; logic/tests keep the node
 	mode_btn.custom_minimum_size = Vector2(0, 38)
 	mode_btn.pressed.connect(func():
 		AudioManager.play("tick")
@@ -961,20 +964,7 @@ func _build_start_overlay() -> void:
 	)
 	util_row.add_child(credits_btn)
 
-	var footer := Label.new()
-	footer.text = "ONE MORE DAY  ·  v1.0  ·  by Yashwanth Talari"
-	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.add_theme_font_size_override("font_size", 11)
-	footer.add_theme_color_override("font_color", Color(0.5, 0.56, 0.66))
-	v.add_child(footer)
-
-	var controls := Label.new()
-	controls.text = "Click screen to look · WASD Move · Shift Sprint · E Interact · Q Door · J Journal · M Map · Esc Pause"
-	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	controls.add_theme_font_size_override("font_size", 12)
-	controls.add_theme_color_override("font_color", Color(0.64, 0.71, 0.82))
-	v.add_child(controls)
+	# (Version footer + controls line removed — clean title per design.)
 
 func _build_pause_overlay() -> void:
 	pause_overlay = ColorRect.new()
@@ -1060,6 +1050,146 @@ func _build_pause_overlay() -> void:
 	ctrl_ref.add_theme_font_size_override("font_size", 12)
 	ctrl_ref.add_theme_color_override("font_color", Color(0.64, 0.71, 0.82))
 	v.add_child(ctrl_ref)
+
+	var bug_btn := Button.new()
+	bug_btn.name = "ReportBugButton"
+	bug_btn.text = "🐞 Report a Bug"
+	bug_btn.pressed.connect(func():
+		AudioManager.play("open")
+		pause_overlay.visible = false
+		open_bug_report()
+	)
+	v.add_child(bug_btn)
+
+## --- Report Bug: sends the player's text to the dev's inbox ------------------
+## Opens the device mail app pre-filled via mailto: (works on PC + phone, no
+## account/server needed). Also copies the report to the clipboard and saves a
+## local copy (user://bug_reports.log) so nothing is ever lost offline.
+const BUG_MAIL := "yashwanthtalari310@gmail.com"
+
+func _build_bug_overlay() -> void:
+	bug_overlay = ColorRect.new()
+	bug_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bug_overlay.color = Color(0.03, 0.05, 0.08, 0.85)
+	bug_overlay.visible = false
+	add_child(bug_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bug_overlay.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(560, 430)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.11, 0.17, 0.97), Color(0.98, 0.82, 0.42, 0.8), 14, 26, 22))
+	center.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	card.add_child(v)
+
+	var hdr := Label.new()
+	hdr.text = "🐞 REPORT A BUG"
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_size_override("font_size", 22)
+	hdr.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
+	v.add_child(hdr)
+
+	var hint := Label.new()
+	hint.text = "Describe what happened. Pressing Send opens your mail app addressed to the developer — just hit send there. Your game details are attached automatically."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", Color(0.8, 0.86, 0.95))
+	v.add_child(hint)
+
+	_bug_name = LineEdit.new()
+	_bug_name.placeholder_text = "Your name (optional)"
+	v.add_child(_bug_name)
+
+	_bug_text = TextEdit.new()
+	_bug_text.placeholder_text = "What went wrong? Where were you? What did you tap?"
+	_bug_text.custom_minimum_size = Vector2(0, 150)
+	v.add_child(_bug_text)
+
+	_bug_status = Label.new()
+	_bug_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bug_status.add_theme_font_size_override("font_size", 13)
+	_bug_status.add_theme_color_override("font_color", Color(0.55, 0.9, 0.6))
+	v.add_child(_bug_status)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+
+	var send_btn := Button.new()
+	send_btn.name = "BugSendButton"
+	send_btn.text = "Send Report ✉"
+	send_btn.custom_minimum_size = Vector2(180, 42)
+	send_btn.pressed.connect(_send_bug_report)
+	row.add_child(send_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Cancel"
+	cancel_btn.custom_minimum_size = Vector2(120, 42)
+	cancel_btn.pressed.connect(func():
+		AudioManager.play("close")
+		close_bug_report()
+	)
+	row.add_child(cancel_btn)
+
+func open_bug_report() -> void:
+	if bug_overlay == null:
+		_build_bug_overlay()
+	bug_overlay.visible = true
+	GameState.ui_blocking = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_bug_status.text = ""
+
+func close_bug_report() -> void:
+	if bug_overlay == null:
+		return
+	bug_overlay.visible = false
+	pause_overlay.visible = true
+	GameState.ui_blocking = true
+
+func _bug_report_body() -> String:
+	var who := _bug_name.text.strip_edges() if _bug_name else ""
+	var what := _bug_text.text.strip_edges() if _bug_text else ""
+	var body := ""
+	if who != "":
+		body += "From: %s\n\n" % who
+	body += "%s\n\n" % (what if what != "" else "(no description written)")
+	body += "— auto-attached game context —\n"
+	body += "Game: ONE MORE DAY v1.0\n"
+	body += "Level: %d · Stage: %d · Day: %d\n" % [GameState.current_level, GameState.current_stage, GameState.day]
+	body += "Money: $%d · Reputation: %d · XP: %d (Lv %d)\n" % [GameState.money, GameState.reputation, GameState.xp, GameState.player_level]
+	body += "Location: %s\n" % GameState.get_location_name()
+	body += "Platform: %s\n" % ("mobile" if OS.has_feature("mobile") else "desktop")
+	return body
+
+func _send_bug_report() -> void:
+	var what := _bug_text.text.strip_edges() if _bug_text else ""
+	if what == "":
+		_bug_status.text = "Please describe the bug first, then hit Send."
+		_bug_status.modulate = Color(1.0, 0.6, 0.5)
+		return
+	var subject := "ONE MORE DAY bug report (Lv%d Day%d)" % [GameState.current_level, GameState.day]
+	var body := _bug_report_body()
+	# 1) Open the user's mail app, pre-addressed (the "send to my mail" path).
+	var mailto := "mailto:%s?subject=%s&body=%s" % [BUG_MAIL, subject.uri_encode(), body.uri_encode()]
+	var opened := OS.shell_open(mailto)
+	# 2) Clipboard + local log fallback so the text is never lost.
+	DisplayServer.clipboard_set(body)
+	var f := FileAccess.open("user://bug_reports.log", FileAccess.READ_WRITE)
+	if f:
+		f.seek_end()
+		f.store_line("=== %s ===" % Time.get_datetime_string_from_system())
+		f.store_line(body)
+		f.close()
+	AudioManager.play("select")
+	_bug_status.modulate = Color(0.55, 0.9, 0.6)
+	_bug_status.text = "Thanks! Your mail app should be open — press Send there. (Report also copied + saved on this device.)" if opened else "Report saved on this device + copied to clipboard — email it to %s anytime." % BUG_MAIL
 
 func _build_settings_overlay() -> void:
 	settings_overlay = ColorRect.new()

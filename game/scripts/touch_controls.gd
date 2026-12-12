@@ -20,7 +20,9 @@ var _btn_run: Button
 var _btn_journal: Button
 var _btn_map: Button
 var _btn_pause: Button
+var _btn_jump: Button
 var _btn_grip: Button
+var _joy_home := Vector2(120, 0)  # idle base anchor (bottom-left), resolved on ready
 var _player: Node3D
 var _main: Node3D
 
@@ -34,82 +36,96 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	# Joystick visuals (base ring + knob), positioned on first touch.
-	_joy_base = _make_circle(120.0, Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.35))
-	_joy_base.visible = false
+	# Joystick visuals: an idle base rests bottom-left (as in the reference);
+	# touching anywhere in the left zone re-anchors it under the thumb.
+	_joy_base = _make_circle(130.0, Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.32))
 	_root.add_child(_joy_base)
-	_joy_knob = _make_circle(52.0, Color(1, 1, 1, 0.4), Color(1, 1, 1, 0.65))
-	_joy_knob.visible = false
+	_joy_knob = _make_circle(58.0, Color(1, 1, 1, 0.42), Color(1, 1, 1, 0.7))
 	_root.add_child(_joy_knob)
+	_place_joy_home()
 
-	# Action button cluster (bottom-right, thumb-friendly sizes).
-	var cluster := VBoxContainer.new()
-	cluster.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cluster.offset_left = -196
-	cluster.offset_top = -330
-	cluster.offset_right = -16
-	cluster.offset_bottom = -16
-	cluster.add_theme_constant_override("separation", 8)
-	cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(cluster)
-
-	_btn_pause = _mk_btn("≡")
+	# Top-right corner cluster (pause / journal / map) — small, out of the thumb path.
+	var top_cluster := HBoxContainer.new()
+	top_cluster.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	top_cluster.offset_left = -210
+	top_cluster.offset_top = 12
+	top_cluster.offset_right = -12
+	top_cluster.offset_bottom = 64
+	top_cluster.add_theme_constant_override("separation", 8)
+	top_cluster.alignment = BoxContainer.ALIGNMENT_END
+	top_cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(top_cluster)
+	_btn_pause = _mk_btn("≡", 46.0)
 	_btn_pause.tooltip_text = "Pause"
 	_btn_pause.pressed.connect(func():
 		if _main:
 			_main.hud.toggle_pause()
 	)
-	var row1 := HBoxContainer.new()
-	row1.alignment = BoxContainer.ALIGNMENT_END
-	row1.add_theme_constant_override("separation", 8)
-	row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row1.add_child(_btn_pause)
-	_btn_map = _mk_btn("M")
-	_btn_map.tooltip_text = "Map"
-	_btn_map.pressed.connect(func():
-		if _main:
-			_main.hud.toggle_map()
-	)
-	row1.add_child(_btn_map)
-	cluster.add_child(row1)
-
-	var row2 := HBoxContainer.new()
-	row2.alignment = BoxContainer.ALIGNMENT_END
-	row2.add_theme_constant_override("separation", 8)
-	row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_btn_journal = _mk_btn("J")
+	top_cluster.add_child(_btn_pause)
+	_btn_journal = _mk_btn("J", 46.0)
 	_btn_journal.tooltip_text = "Journal"
 	_btn_journal.pressed.connect(func():
 		if _main:
 			_main.hud.toggle_journal()
 	)
-	row2.add_child(_btn_journal)
-	_btn_run = _mk_btn("RUN")
+	top_cluster.add_child(_btn_journal)
+	_btn_map = _mk_btn("M", 46.0)
+	_btn_map.tooltip_text = "Map"
+	_btn_map.pressed.connect(func():
+		if _main:
+			_main.hud.toggle_map()
+	)
+	top_cluster.add_child(_btn_map)
+
+	# Right thumb pair (reference layout): big E interact + ^ jump chevron.
+	var pair := HBoxContainer.new()
+	pair.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	pair.offset_left = -188
+	pair.offset_top = 40
+	pair.offset_right = -16
+	pair.offset_bottom = 140
+	pair.add_theme_constant_override("separation", 12)
+	pair.alignment = BoxContainer.ALIGNMENT_END
+	pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(pair)
+	_btn_e = _mk_btn("E", 92.0)
+	_btn_e.tooltip_text = "Interact / Talk"
+	_btn_e.pressed.connect(func(): _press_action("interact"))
+	pair.add_child(_btn_e)
+	_btn_jump = _mk_btn("⌃", 92.0)
+	_btn_jump.tooltip_text = "Jump"
+	_btn_jump.pressed.connect(func():
+		if _player and _player.has_method("try_jump"):
+			_player.try_jump()
+	)
+	pair.add_child(_btn_jump)
+
+	# Secondary row under the pair: Q (door) + RUN toggle — smaller, subtle.
+	var row_low := HBoxContainer.new()
+	row_low.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	row_low.offset_left = -188
+	row_low.offset_top = -86
+	row_low.offset_right = -16
+	row_low.offset_bottom = -16
+	row_low.add_theme_constant_override("separation", 10)
+	row_low.alignment = BoxContainer.ALIGNMENT_END
+	row_low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(row_low)
+	_btn_q = _mk_btn("Q", 62.0)
+	_btn_q.tooltip_text = "Door / Elevator"
+	_btn_q.pressed.connect(func(): _press_action("exit_room"))
+	row_low.add_child(_btn_q)
+	_btn_run = _mk_btn("RUN", 62.0)
 	_btn_run.tooltip_text = "Sprint toggle"
 	_btn_run.toggle_mode = true
 	_btn_run.toggled.connect(func(on: bool):
 		if _player:
 			_player.set("mobile_sprint", on)
 	)
-	row2.add_child(_btn_run)
-	cluster.add_child(row2)
-
-	var row3 := HBoxContainer.new()
-	row3.alignment = BoxContainer.ALIGNMENT_END
-	row3.add_theme_constant_override("separation", 8)
-	row3.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_btn_q = _mk_btn("Q")
-	_btn_q.tooltip_text = "Door / Elevator"
-	_btn_q.pressed.connect(func(): _press_action("exit_room"))
-	row3.add_child(_btn_q)
-	_btn_e = _mk_btn("E", true)
-	_btn_e.tooltip_text = "Interact / Talk"
-	_btn_e.pressed.connect(func(): _press_action("interact"))
-	row3.add_child(_btn_e)
-	cluster.add_child(row3)
+	row_low.add_child(_btn_run)
 
 	# Trek GRIP button (visible only while the pixel climb is active).
-	_btn_grip = _mk_btn("GRIP ✋", true)
+	_btn_grip = _mk_btn("GRIP ✋", 92.0)
 	_btn_grip.custom_minimum_size = Vector2(150, 72)
 	_btn_grip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_btn_grip.offset_left = -176
@@ -142,26 +158,35 @@ func _make_circle(diameter: float, fill: Color, border: Color) -> Control:
 	)
 	return c
 
-func _mk_btn(text: String, big: bool = false) -> Button:
+func _mk_btn(text: String, s: float = 62.0) -> Button:
 	var b := Button.new()
 	b.text = text
-	var s := 76.0 if big else 60.0
 	b.custom_minimum_size = Vector2(s, s)
-	b.add_theme_font_size_override("font_size", 20 if big else 17)
+	b.add_theme_font_size_override("font_size", int(clampf(s * 0.34, 14.0, 30.0)))
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.07, 0.09, 0.14, 0.78)
-	st.border_color = Color(1, 1, 1, 0.4)
+	st.bg_color = Color(0.05, 0.06, 0.09, 0.42)
+	st.border_color = Color(1, 1, 1, 0.38)
 	st.set_border_width_all(2)
-	st.set_corner_radius_all(18)
+	st.set_corner_radius_all(int(s * 0.5))  # fully round (reference style)
+	st.shadow_color = Color(0, 0, 0, 0.3)
 	b.add_theme_stylebox_override("normal", st)
 	var hov := st.duplicate() as StyleBoxFlat
 	hov.bg_color = Color(0.98, 0.82, 0.42, 0.85)
-	hov.border_color = Color(1, 1, 1, 0.8)
+	hov.border_color = Color(1, 1, 1, 0.85)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
 	b.add_theme_color_override("font_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_hover_color", Color(0.08, 0.08, 0.1))
 	return b
+
+func _place_joy_home() -> void:
+	# Idle base bottom-left (reference): 120px in, 130px up from the corner.
+	var vp := get_viewport().get_visible_rect().size
+	_joy_home = Vector2(118.0, vp.y - 148.0)
+	_joy_base.global_position = _joy_home - _joy_base.size * 0.5
+	_joy_knob.global_position = _joy_home - _joy_knob.size * 0.5
+	_joy_base.visible = true
+	_joy_knob.visible = true
 
 func _press_action(action: String) -> void:
 	var ev := InputEventAction.new()
@@ -201,8 +226,7 @@ func _set_joy(vec: Vector2, active: bool) -> void:
 		_player.set("mobile_move_vec", vec)
 	if not active:
 		_joy_active_id = -1
-		_joy_base.visible = false
-		_joy_knob.visible = false
+		_place_joy_home()  # visuals glide home and rest there (reference look)
 
 func _input(event: InputEvent) -> void:
 	if not visible or not _root.visible:
