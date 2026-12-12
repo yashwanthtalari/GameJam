@@ -50,12 +50,48 @@ const MUSIC_PATHS := {
 	"downtown": "res://assets/audio/music/neighbourhood.wav",
 }
 
+const AMBIENCE_PATHS := {
+	"apartment": "res://assets/audio/ambience/apartment.wav",
+	"cafe": "res://assets/audio/ambience/cafe.wav",
+	"downtown": "res://assets/audio/ambience/downtown.wav",
+	"neighbourhood": "res://assets/audio/ambience/neighbourhood.wav",
+	"rooftop": "res://assets/audio/ambience/downtown.wav",
+}
+
+var _current_ambience_name := ""
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_buses()
 	_load_streams()
 	_setup_players()
 	play_music("menu")
+
+func _exit_tree() -> void:
+	# Release shared audio resources and active playbacks before shutdown.
+	if _music_tween and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = null
+	for player in _sfx_players:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	if is_instance_valid(_music_a):
+		_music_a.stop()
+		_music_a.stream = null
+	if is_instance_valid(_music_b):
+		_music_b.stop()
+		_music_b.stream = null
+	if is_instance_valid(_ambience):
+		_ambience.stop()
+		_ambience.stream = null
+	_sfx_players.clear()
+	_streams.clear()
+	_music_tracks.clear()
+	_ambience_tracks.clear()
+	_active_music = null
+	_inactive_music = null
+	_current_music_name = ""
 
 func _ensure_buses() -> void:
 	_ensure_bus("Music")
@@ -74,16 +110,24 @@ func _load_streams() -> void:
 	for key in SOUND_PATHS:
 		var path: String = SOUND_PATHS[key]
 		if ResourceLoader.exists(path):
-			_streams[key] = load(path)
+			_streams[key] = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 	for key in MUSIC_PATHS:
 		var path: String = MUSIC_PATHS[key]
 		if ResourceLoader.exists(path):
-			var st = load(path)
+			var st = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 			# Ensure looping for WAV music
 			if st is AudioStreamWAV:
 				st.loop_mode = AudioStreamWAV.LOOP_FORWARD
 				st.loop_end = int(st.mix_rate * st.get_length())
 			_music_tracks[key] = st
+	for key in AMBIENCE_PATHS:
+		var path: String = AMBIENCE_PATHS[key]
+		if ResourceLoader.exists(path):
+			var st = load(path)
+			if st is AudioStreamWAV:
+				st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				st.loop_end = int(st.mix_rate * st.get_length())
+			_ambience_tracks[key] = st
 
 func _setup_players() -> void:
 	for i in range(8):
@@ -159,6 +203,21 @@ func stop_music(fade_sec: float = 0.8) -> void:
 	_music_tween.set_parallel(true)
 	_music_tween.tween_property(_music_a, "volume_db", -40.0, fade_sec)
 	_music_tween.tween_property(_music_b, "volume_db", -40.0, fade_sec)
+
+func play_ambience(amb_name: String, volume_db: float = -18.0) -> void:
+	if amb_name == _current_ambience_name:
+		return
+	if not _ambience_tracks.has(amb_name):
+		return
+	_current_ambience_name = amb_name
+	_ambience.stream = _ambience_tracks[amb_name]
+	_ambience.volume_db = volume_db
+	_ambience.play()
+
+func stop_ambience() -> void:
+	_current_ambience_name = ""
+	if _ambience and _ambience.playing:
+		_ambience.stop()
 
 func toggle_mute() -> bool:
 	muted = !muted

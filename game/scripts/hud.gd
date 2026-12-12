@@ -1,6 +1,6 @@
 extends Control
 
-## Full HUD, Start Screen, Continue Save, Settings, Credits, Journal, Pause Menu, Compass, Toast Notifications, DialogueBox host, and Level Ending Panels.
+## Compact HUD, Start Screen, Continue Save, Settings, Credits, Journal, Pause Menu, Compass, WorkMinigame, Toast Feed, DialogueBox, and Ending Panels.
 
 signal start_level_requested(level_num: int)
 signal continue_saved_requested
@@ -19,8 +19,13 @@ var compass_panel: PanelContainer
 var compass_label: Label
 var prompt_panel: PanelContainer
 var prompt_label: Label
+var onboarding_panel: PanelContainer
 var toast_box: VBoxContainer
 var dialogue_box: PanelContainer
+var work_minigame: ColorRect
+var minigame_hub: ColorRect
+var building_menu: ColorRect
+var stock_exchange_ui: ColorRect
 
 var start_overlay: ColorRect
 var continue_btn: Button
@@ -35,8 +40,10 @@ var ending_text: RichTextLabel
 var ending_next_btn: Button
 var mute_btn: Button
 
-var _settings_return_to := "pause" # "start" or "pause"
+var _settings_return_to := "pause"
 var _fullscreen_btn: Button
+var _onboarding_timer := 0.0
+var _onboarding_faded := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -47,7 +54,7 @@ func _ready() -> void:
 	GameState.toast_requested.connect(_spawn_toast)
 	_refresh()
 
-func _make_panel_style(bg: Color, border: Color, radius: int = 10, pad_x: int = 14, pad_y: int = 10) -> StyleBoxFlat:
+func _make_panel_style(bg: Color, border: Color, radius: int = 10, pad_x: int = 12, pad_y: int = 7) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
@@ -60,131 +67,150 @@ func _make_panel_style(bg: Color, border: Color, radius: int = 10, pad_x: int = 
 	return s
 
 func _build_hud() -> void:
+	# Compact Top Bar (~45% smaller footprint)
 	top_margin = MarginContainer.new()
 	top_margin.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_margin.offset_bottom = 108
-	top_margin.add_theme_constant_override("margin_left", 16)
-	top_margin.add_theme_constant_override("margin_right", 16)
-	top_margin.add_theme_constant_override("margin_top", 12)
+	top_margin.offset_bottom = 76
+	top_margin.add_theme_constant_override("margin_left", 14)
+	top_margin.add_theme_constant_override("margin_right", 14)
+	top_margin.add_theme_constant_override("margin_top", 10)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top_margin)
 
 	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 12)
+	top_row.add_theme_constant_override("separation", 10)
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_margin.add_child(top_row)
 
-	# Left card: Day, Energy, Objective
+	# Left compact pill: Day, Money, Rep, Energy, Objective
 	var left_card := PanelContainer.new()
-	left_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.09, 0.13, 0.88), Color(0.28, 0.45, 0.68, 0.65)))
+	left_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.09, 0.13, 0.84), Color(0.28, 0.45, 0.68, 0.55), 10, 12, 6))
 	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_card.size_flags_stretch_ratio = 1.65
+	left_card.size_flags_stretch_ratio = 2.2
 	top_row.add_child(left_card)
 
 	var left_v := VBoxContainer.new()
-	left_v.add_theme_constant_override("separation", 6)
+	left_v.add_theme_constant_override("separation", 4)
 	left_card.add_child(left_v)
 
 	var day_energy_row := HBoxContainer.new()
-	day_energy_row.add_theme_constant_override("separation", 12)
+	day_energy_row.add_theme_constant_override("separation", 10)
 	left_v.add_child(day_energy_row)
 
 	day_level_label = Label.new()
-	day_level_label.add_theme_font_size_override("font_size", 14)
+	day_level_label.add_theme_font_size_override("font_size", 13)
 	day_level_label.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
 	day_level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	day_energy_row.add_child(day_level_label)
 
 	energy_bar = ProgressBar.new()
-	energy_bar.custom_minimum_size = Vector2(126, 16)
+	energy_bar.custom_minimum_size = Vector2(96, 12)
 	energy_bar.max_value = 100
 	energy_bar.show_percentage = false
 	var bar_bg := StyleBoxFlat.new()
 	bar_bg.bg_color = Color(0.14, 0.17, 0.24, 0.95)
-	bar_bg.set_corner_radius_all(6)
+	bar_bg.set_corner_radius_all(5)
 	energy_bar.add_theme_stylebox_override("background", bar_bg)
 	energy_fill_style = StyleBoxFlat.new()
 	energy_fill_style.bg_color = Color(0.32, 0.86, 0.54)
-	energy_fill_style.set_corner_radius_all(6)
+	energy_fill_style.set_corner_radius_all(5)
 	energy_bar.add_theme_stylebox_override("fill", energy_fill_style)
 	energy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	day_energy_row.add_child(energy_bar)
 
 	energy_label = Label.new()
-	energy_label.add_theme_font_size_override("font_size", 13)
+	energy_label.add_theme_font_size_override("font_size", 12)
 	energy_label.add_theme_color_override("font_color", Color(0.7, 0.95, 0.78))
 	day_energy_row.add_child(energy_label)
 
 	objective_label = Label.new()
-	objective_label.add_theme_font_size_override("font_size", 15)
+	objective_label.add_theme_font_size_override("font_size", 14)
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	objective_label.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0))
 	left_v.add_child(objective_label)
 
-	# Right card: Stats & compact Controls Hint (bounded width so it never clips)
+	# Right compact utility pill (detailed stats live in [J] Journal)
 	var right_card := PanelContainer.new()
-	right_card.custom_minimum_size = Vector2(430, 0)
-	right_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.09, 0.13, 0.88), Color(0.28, 0.45, 0.68, 0.65)))
+	right_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.09, 0.13, 0.84), Color(0.28, 0.45, 0.68, 0.55), 10, 12, 6))
+	right_card.size_flags_horizontal = Control.SIZE_SHRINK_END
 	top_row.add_child(right_card)
 
 	var right_v := VBoxContainer.new()
-	right_v.add_theme_constant_override("separation", 4)
+	right_v.add_theme_constant_override("separation", 2)
 	right_card.add_child(right_v)
 
 	stats_label = Label.new()
-	stats_label.add_theme_font_size_override("font_size", 14)
+	stats_label.add_theme_font_size_override("font_size", 13)
 	stats_label.add_theme_color_override("font_color", Color(0.75, 0.92, 1.0))
 	right_v.add_child(stats_label)
 
-	var controls_hint := Label.new()
-	controls_hint.text = "WASD Move · Shift Sprint · E Act · Q Door · J Journal · Esc Pause"
-	controls_hint.add_theme_font_size_override("font_size", 11)
-	controls_hint.add_theme_color_override("font_color", Color(0.65, 0.71, 0.8))
-	right_v.add_child(controls_hint)
+	var shortcuts_lbl := Label.new()
+	shortcuts_lbl.text = "[J] Journal · [Esc] Menu"
+	shortcuts_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	shortcuts_lbl.add_theme_font_size_override("font_size", 11)
+	shortcuts_lbl.add_theme_color_override("font_color", Color(0.65, 0.72, 0.82))
+	right_v.add_child(shortcuts_lbl)
 
 	# Top-center Objective Compass Pill
 	compass_panel = PanelContainer.new()
 	compass_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	compass_panel.offset_left = -165
-	compass_panel.offset_top = 114
-	compass_panel.offset_right = 165
-	compass_panel.offset_bottom = 146
-	compass_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.1, 0.15, 0.82), Color(0.98, 0.82, 0.42, 0.55), 14, 14, 5))
+	compass_panel.offset_left = -150
+	compass_panel.offset_top = 80
+	compass_panel.offset_right = 150
+	compass_panel.offset_bottom = 108
+	compass_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.1, 0.15, 0.8), Color(0.98, 0.82, 0.42, 0.55), 14, 12, 4))
 	compass_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	compass_panel.visible = false
 	add_child(compass_panel)
 
 	compass_label = Label.new()
 	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	compass_label.add_theme_font_size_override("font_size", 13)
+	compass_label.add_theme_font_size_override("font_size", 12)
 	compass_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.58))
 	compass_panel.add_child(compass_label)
 
-	# Toast feed (top right below stats, fixed width with word wrap)
+	# Subtle bottom-left onboarding hint (fades out after 10s of active play)
+	onboarding_panel = PanelContainer.new()
+	onboarding_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	onboarding_panel.offset_left = 14
+	onboarding_panel.offset_top = -48
+	onboarding_panel.offset_right = 410
+	onboarding_panel.offset_bottom = -14
+	onboarding_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.12, 0.75), Color(0.35, 0.5, 0.7, 0.45), 10, 12, 5))
+	onboarding_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(onboarding_panel)
+
+	var ob_lbl := Label.new()
+	ob_lbl.text = "WASD Move · Shift Sprint · Click Look · E Interact · Q Door"
+	ob_lbl.add_theme_font_size_override("font_size", 12)
+	ob_lbl.add_theme_color_override("font_color", Color(0.82, 0.87, 0.94))
+	onboarding_panel.add_child(ob_lbl)
+
+	# Toast feed (top right below compact bar)
 	toast_box = VBoxContainer.new()
 	toast_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	toast_box.offset_left = -356
-	toast_box.offset_top = 110
-	toast_box.offset_right = -16
-	toast_box.offset_bottom = 320
-	toast_box.add_theme_constant_override("separation", 6)
+	toast_box.offset_left = -336
+	toast_box.offset_top = 80
+	toast_box.offset_right = -14
+	toast_box.offset_bottom = 260
+	toast_box.add_theme_constant_override("separation", 5)
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(toast_box)
 
 	# Bottom interaction prompt
 	prompt_panel = PanelContainer.new()
 	prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	prompt_panel.offset_left = -310
-	prompt_panel.offset_top = -68
-	prompt_panel.offset_right = 310
-	prompt_panel.offset_bottom = -22
-	prompt_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.12, 0.9), Color(0.95, 0.78, 0.35, 0.8), 18, 18, 8))
+	prompt_panel.offset_left = -280
+	prompt_panel.offset_top = -62
+	prompt_panel.offset_right = 280
+	prompt_panel.offset_bottom = -20
+	prompt_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.12, 0.9), Color(0.95, 0.78, 0.35, 0.8), 16, 16, 6))
 	prompt_panel.visible = false
 	add_child(prompt_panel)
 
 	prompt_label = Label.new()
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt_label.add_theme_font_size_override("font_size", 15)
+	prompt_label.add_theme_font_size_override("font_size", 14)
 	prompt_label.add_theme_color_override("font_color", Color(0.98, 0.96, 0.9))
 	prompt_panel.add_child(prompt_label)
 
@@ -199,6 +225,40 @@ func _build_hud() -> void:
 	dialogue_box.offset_bottom = -24
 	add_child(dialogue_box)
 
+	# Tactile Work Minigame Overlay
+	var mg_script := load("res://scripts/work_minigame.gd")
+	work_minigame = ColorRect.new()
+	work_minigame.set_script(mg_script)
+	add_child(work_minigame)
+
+	# Modular Multi-Challenge Minigame Hub
+	var hub_script := load("res://scripts/minigame_hub.gd")
+	minigame_hub = ColorRect.new()
+	minigame_hub.set_script(hub_script)
+	add_child(minigame_hub)
+
+	# Functional Building & Floor Navigation UI
+	var bmenu_script := load("res://scripts/building_menu.gd")
+	building_menu = ColorRect.new()
+	building_menu.set_script(bmenu_script)
+	building_menu.floor_selected.connect(func(b_id: String, f_id: String):
+		var mc := get_tree().get_first_node_in_group("main_controller")
+		if mc and mc.has_method("enter_building_floor"):
+			mc.enter_building_floor(b_id, f_id)
+	)
+	building_menu.exit_to_street_requested.connect(func(b_id: String):
+		var mc := get_tree().get_first_node_in_group("main_controller")
+		if mc and mc.has_method("exit_building_to_street"):
+			mc.exit_building_to_street(b_id)
+	)
+	add_child(building_menu)
+
+	# Simulated Horizon Stock Exchange Dashboard
+	var se_script := load("res://scripts/stock_exchange_ui.gd")
+	stock_exchange_ui = ColorRect.new()
+	stock_exchange_ui.set_script(se_script)
+	add_child(stock_exchange_ui)
+
 	_build_start_overlay()
 	_build_pause_overlay()
 	_build_settings_overlay()
@@ -206,13 +266,55 @@ func _build_hud() -> void:
 	_build_journal_overlay()
 	_build_ending_panel()
 
-func _process(_delta: float) -> void:
+func _is_any_modal_open() -> bool:
+	var minigame_open: bool = false
+	if work_minigame and work_minigame.is_active():
+		minigame_open = true
+	if minigame_hub and minigame_hub.is_active():
+		minigame_open = true
+	var building_open: bool = building_menu != null and building_menu.visible
+	var exchange_open: bool = stock_exchange_ui != null and stock_exchange_ui.visible
+	return (
+		start_overlay.visible
+		or pause_overlay.visible
+		or journal_overlay.visible
+		or settings_overlay.visible
+		or credits_overlay.visible
+		or ending_panel.visible
+		or minigame_open
+		or building_open
+		or exchange_open
+	)
+
+func _process(delta: float) -> void:
+	var modal := _is_any_modal_open()
+	var dlg: bool = dialogue_box != null and dialogue_box.is_open()
+	if modal or dlg:
+		prompt_panel.visible = false
+	if top_margin:
+		top_margin.visible = not modal
+	if toast_box:
+		toast_box.visible = not modal
+	if onboarding_panel:
+		if modal or dlg:
+			onboarding_panel.visible = false
+		elif not _onboarding_faded:
+			onboarding_panel.visible = true
+			_onboarding_timer += delta
+			if _onboarding_timer >= 10.0:
+				_onboarding_faded = true
+				var tw := create_tween()
+				tw.tween_property(onboarding_panel, "modulate:a", 0.0, 0.8)
+				tw.tween_callback(func():
+					if is_instance_valid(onboarding_panel):
+						onboarding_panel.visible = false
+				)
 	_update_compass()
 
 func _update_compass() -> void:
 	if not compass_panel:
 		return
-	if start_overlay.visible or pause_overlay.visible or journal_overlay.visible or settings_overlay.visible or credits_overlay.visible or ending_panel.visible or dialogue_box.is_open():
+	if _is_any_modal_open() or dialogue_box.is_open():
 		compass_panel.visible = false
 		return
 	var main := get_tree().get_first_node_in_group("main_controller")
@@ -382,7 +484,7 @@ func _build_pause_overlay() -> void:
 	pause_overlay.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(400, 340)
+	card.custom_minimum_size = Vector2(420, 360)
 	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.11, 0.17, 0.97), Color(0.45, 0.65, 0.9, 0.75), 14, 24, 22))
 	center.add_child(card)
 
@@ -439,6 +541,14 @@ func _build_pause_overlay() -> void:
 		show_start_screen()
 	)
 	v.add_child(switch_btn)
+
+	var ctrl_ref := Label.new()
+	ctrl_ref.text = "Controls: WASD Move · Shift Sprint · E Interact · Q Door · J Journal"
+	ctrl_ref.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ctrl_ref.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ctrl_ref.add_theme_font_size_override("font_size", 12)
+	ctrl_ref.add_theme_color_override("font_color", Color(0.64, 0.71, 0.82))
+	v.add_child(ctrl_ref)
 
 func _build_settings_overlay() -> void:
 	settings_overlay = ColorRect.new()
@@ -557,9 +667,9 @@ func _build_credits_overlay() -> void:
 		"[b]ONE MORE DAY[/b] (v1.0.0)\n"
 		+ "A cozy 3D narrative game about small skills, real help, and trust.\n\n"
 		+ "[b]3D & Audio Assets (CC0 Public Domain)[/b]\n"
-		+ "• Characters: Quaternius — Ultimate Animated Character Pack\n"
-		+ "• Buildings, Roads & Furniture: Kenney — City Kit (Suburban, Commercial, Roads) & Furniture Kit\n"
-		+ "• UI SFX: Kenney — Interface Sounds & UI Audio\n\n"
+		+ "• Characters & Interiors: Quaternius\n"
+		+ "• Buildings, Roads, Cars, Nature, Food & Furniture: Kenney\n"
+		+ "• UI SFX: Kenney Interface Sounds & UI Audio\n\n"
 		+ "[b]Built with Godot Engine 4[/b]"
 	)
 	v.add_child(body)
@@ -665,8 +775,11 @@ func _set_gameplay_hud_visible(vis: bool) -> void:
 		top_margin.visible = vis
 	if toast_box:
 		toast_box.visible = vis
-	if not vis and compass_panel:
-		compass_panel.visible = false
+	if not vis:
+		if compass_panel:
+			compass_panel.visible = false
+		if onboarding_panel:
+			onboarding_panel.visible = false
 
 func show_start_screen() -> void:
 	_set_gameplay_hud_visible(false)
@@ -675,6 +788,7 @@ func show_start_screen() -> void:
 	journal_overlay.visible = false
 	settings_overlay.visible = false
 	credits_overlay.visible = false
+	prompt_panel.visible = false
 	GameState.ui_blocking = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if continue_btn:
@@ -690,6 +804,11 @@ func hide_start_screen() -> void:
 	_set_gameplay_hud_visible(true)
 	start_overlay.visible = false
 	GameState.ui_blocking = false
+	_onboarding_timer = 0.0
+	_onboarding_faded = false
+	if onboarding_panel:
+		onboarding_panel.modulate.a = 1.0
+		onboarding_panel.visible = true
 
 func is_start_visible() -> bool:
 	return start_overlay.visible
@@ -705,7 +824,13 @@ func _refresh_mode_buttons() -> void:
 		(mode_btn as Button).text = _mode_button_text()
 
 func toggle_pause() -> void:
-	if start_overlay.visible or dialogue_box.is_open() or ending_panel.visible or credits_overlay.visible:
+	if start_overlay.visible or dialogue_box.is_open() or ending_panel.visible or credits_overlay.visible or work_minigame.is_active() or (minigame_hub and minigame_hub.is_active()):
+		return
+	if building_menu and building_menu.visible:
+		building_menu.close()
+		return
+	if stock_exchange_ui and stock_exchange_ui.visible:
+		stock_exchange_ui.close()
 		return
 	if settings_overlay.visible:
 		settings_overlay.visible = false
@@ -717,17 +842,19 @@ func toggle_pause() -> void:
 	pause_overlay.visible = not pause_overlay.visible
 	GameState.ui_blocking = pause_overlay.visible
 	if pause_overlay.visible:
+		prompt_panel.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		AudioManager.play("open")
 	else:
 		AudioManager.play("close")
 
 func toggle_journal() -> void:
-	if start_overlay.visible or dialogue_box.is_open() or pause_overlay.visible or ending_panel.visible or settings_overlay.visible or credits_overlay.visible:
+	if start_overlay.visible or dialogue_box.is_open() or pause_overlay.visible or ending_panel.visible or settings_overlay.visible or credits_overlay.visible or work_minigame.is_active() or (minigame_hub and minigame_hub.is_active()) or (building_menu and building_menu.visible) or (stock_exchange_ui and stock_exchange_ui.visible):
 		return
 	journal_overlay.visible = not journal_overlay.visible
 	GameState.ui_blocking = journal_overlay.visible
 	if journal_overlay.visible:
+		prompt_panel.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		AudioManager.play("open")
 		_populate_journal()
@@ -737,8 +864,8 @@ func toggle_journal() -> void:
 func _populate_journal() -> void:
 	var s_stats: Dictionary = GameState.stats
 	var done: Callable = func(b: bool) -> String: return "[color=#7ef29a][x][/color]" if b else "[color=#9aa5b8][ ][/color]"
-	var txt: String = "[b]Day %d  |  Level %d[/b]  |  Money: [color=#ffd166]$%d[/color]  |  Reputation: [color=#7ec8ff]%d[/color]\n" % [GameState.day, GameState.current_level, GameState.money, GameState.reputation]
-	txt += "Energy: %d/%d  |  Tech:%d  Biz:%d  Comm:%d  Conf:%d  Disc:%d\n\n" % [GameState.energy, GameState.max_energy, s_stats.technical_skill, s_stats.business_skill, s_stats.communication, s_stats.confidence, s_stats.discipline]
+	var txt: String = "[b]Day %d  |  %s  |  Level %d (XP %d/%d)[/b]  |  Money: [color=#ffd166]$%d[/color]  |  Rep: [color=#7ec8ff]%d[/color]\n" % [GameState.day, GameState.get_stage_name(), GameState.player_level, GameState.xp, GameState.xp_for_next_level(), GameState.money, GameState.reputation]
+	txt += "Energy: %d/%d  |  Tech:%d  Biz:%d  Comm:%d  Conf:%d  Disc:%d  Hlth:%d\n\n" % [GameState.energy, GameState.max_energy, s_stats.technical_skill, s_stats.business_skill, s_stats.communication, s_stats.confidence, s_stats.discipline, s_stats.health]
 
 	if GameState.current_level == 1:
 		var f := GameState.flags
@@ -758,7 +885,19 @@ func _populate_journal() -> void:
 		txt += "%s Choose specialization (%s)\n" % [done.call(bool(f2.get("learned_specialty", false))), str(f2.get("specialty_track", "None"))]
 		txt += "%s Help Alex's boutique\n" % done.call(bool(f2.get("helped_alex", false)))
 		txt += "%s Mentor Leo\n" % done.call(bool(f2.get("mentored_leo", false)))
-		txt += "%s Land Priya retainer\n\n" % done.call(bool(f2.get("landed_retainer", false)))
+		txt += "%s Land Priya retainer\n" % done.call(bool(f2.get("landed_retainer", false)))
+		txt += "%s Visit Apex Tower Rooftop Panorama\n\n" % done.call(bool(f2.get("rooftop_panorama", false)))
+
+	txt += "[b]City & Enterprise Missions[/b]\n"
+	for tid in ["task_apex_prototype", "task_market_research", "task_executive_pitch"]:
+		var td: Dictionary = TaskManager.TASKS[tid]
+		var tst := TaskManager.get_status(tid)
+		var st_col := "#7ef29a" if tst == "completed" else ("#ffd166" if tst == "active" else "#9aa5b8")
+		var step_d := TaskManager.get_current_step(tid)
+		var note := "Completed" if tst == "completed" else ("Current: " + str(step_d.get("desc", "")) if tst == "active" else ("Locked" if not TaskManager.is_task_unlocked(tid) else "Available"))
+		txt += "  [color=%s]%s[/color] — %s\n" % [st_col, str(td["title"]), note]
+	var port := MarketSim.get_portfolio_summary()
+	txt += "\n[b]Horizon Stock Portfolio:[/b] Equity $%d  |  P&L %s$%d\n\n" % [int(port["total_value"]), "+" if int(port["unrealized_pnl"]) >= 0 else "", int(port["unrealized_pnl"])]
 
 	txt += "[b]Connections Journal[/b]\n"
 	var any_conn := false
@@ -791,13 +930,13 @@ func _populate_journal() -> void:
 	journal_body.text = txt
 
 func _refresh() -> void:
-	var loc: String = str(GameState.get_location_name())
-	if GameState.run_mode == "speedrun":
+	var loc: String = GameState.get_location_name()
+	if GameState.is_speedrun():
 		var time_txt := GameState.format_time(GameState.run_elapsed)
 		var pb_txt := GameState.format_time(GameState.personal_best)
-		day_level_label.text = "DAY %d · %s · $%d · %s  PB %s" % [GameState.day, loc, GameState.money, time_txt, pb_txt]
+		day_level_label.text = "DAY %d · Lv.%d · %s · $%d · %s (PB %s)" % [GameState.day, GameState.player_level, loc, GameState.money, time_txt, pb_txt]
 	else:
-		day_level_label.text = "DAY %d · %s · Wallet $%d" % [GameState.day, loc, GameState.money]
+		day_level_label.text = "DAY %d · Lv.%d (XP %d/%d) · %s · $%d" % [GameState.day, GameState.player_level, GameState.xp, GameState.xp_for_next_level(), loc, GameState.money]
 
 	energy_bar.max_value = GameState.max_energy
 	energy_bar.value = GameState.energy
@@ -810,15 +949,19 @@ func _refresh() -> void:
 		else:
 			energy_fill_style.bg_color = Color(0.32, 0.86, 0.54)
 
-	objective_label.text = "Objective: " + GameState.objective
+	var tracker := TaskManager.get_tracker_line()
+	if tracker != "":
+		objective_label.text = "Mission: " + tracker
+	else:
+		objective_label.text = "Objective: " + GameState.objective
 
 	var s_stats: Dictionary = GameState.stats
-	stats_label.text = "Tech:%d  Biz:%d  Comm:%d  Conf:%d  Disc:%d  Rep:%d" % [
-		s_stats.technical_skill, s_stats.business_skill, s_stats.communication, s_stats.confidence, s_stats.discipline, GameState.reputation
+	stats_label.text = "Stg.%d · Rep:%d · Tech:%d · Biz:%d · Comm:%d" % [
+		GameState.current_stage, GameState.reputation, s_stats.technical_skill, s_stats.business_skill, s_stats.communication
 	]
 
 func set_prompt(text: String) -> void:
-	if text.strip_edges() == "":
+	if text.strip_edges() == "" or _is_any_modal_open() or (dialogue_box and dialogue_box.is_open()):
 		prompt_panel.visible = false
 	else:
 		prompt_label.text = text
@@ -838,17 +981,17 @@ func _spawn_toast(message: String, kind: String = "info") -> void:
 		border = Color(0.98, 0.45, 0.45, 0.92)
 	elif kind == "skill" or kind == "trust":
 		border = Color(0.45, 0.95, 0.68, 0.92)
-	p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.1, 0.15, 0.92), border, 8, 12, 6))
+	p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.1, 0.15, 0.92), border, 8, 10, 5))
 	var lbl := Label.new()
 	lbl.text = message
-	lbl.custom_minimum_size = Vector2(310, 0)
+	lbl.custom_minimum_size = Vector2(296, 0)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_font_size_override("font_size", 12)
 	p.add_child(lbl)
 	toast_box.add_child(p)
 	var tw := create_tween()
-	tw.tween_interval(2.4)
-	tw.tween_property(p, "modulate:a", 0.0, 0.4)
+	tw.tween_interval(2.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(p.queue_free)
 
 func hide_ending() -> void:
@@ -857,6 +1000,7 @@ func hide_ending() -> void:
 
 func show_ending(level_num: int) -> void:
 	GameState.ui_blocking = true
+	prompt_panel.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.play("level_complete")
 	ending_panel.visible = true
@@ -866,14 +1010,14 @@ func show_ending(level_num: int) -> void:
 		ending_next_btn.text = "Continue to Level 2: Growing Momentum"
 		var helped: bool = GameState.remembers("sam", "helped")
 		var intro: bool = bool(GameState.flags.got_intro)
-		var rank := GameState.run_rank if GameState.run_rank != "" else GameState.calculate_rank(GameState.run_elapsed)
-		var pb := GameState.format_time(GameState.personal_best)
-		var run_t := GameState.format_time(GameState.last_run_time if GameState.last_run_time >= 0 else GameState.run_elapsed)
-		var splits_txt := ""
-		for k in GameState.run_splits.keys():
-			splits_txt += "  - %s: %s\n" % [str(k), GameState.format_time(float(GameState.run_splits[k]))]
 		var speedrun_block := ""
-		if GameState.is_speedrun() or not GameState.run_splits.is_empty():
+		if GameState.is_speedrun():
+			var rank := GameState.run_rank if GameState.run_rank != "" else GameState.calculate_rank(GameState.run_elapsed)
+			var pb := GameState.format_time(GameState.personal_best)
+			var run_t := GameState.format_time(GameState.last_run_time if GameState.last_run_time >= 0 else GameState.run_elapsed)
+			var splits_txt := ""
+			for k in GameState.run_splits.keys():
+				splits_txt += "  - %s: %s\n" % [str(k), GameState.format_time(float(GameState.run_splits[k]))]
 			speedrun_block = "Time: [color=#7ec8ff]%s[/color]  |  Rank: [color=#ffd166]%s[/color]  |  Personal Best: %s\n\n[b]Split Times[/b]\n%s\n" % [run_t, rank, pb, splits_txt]
 		else:
 			speedrun_block = "\n"

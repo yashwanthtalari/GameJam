@@ -38,6 +38,7 @@ func _do_interact() -> void:
 					GameState.add_reputation(3)
 					GameState.remember("leo", "mentored", true)
 					play_emote("Victory")
+					spawn_popup("+3 Rep! +2 Conf", Color(0.55, 0.95, 0.72))
 					AudioManager.play("trust")
 					GameState.notify("You mentored Leo! (+3 Reputation)", "skill")
 				elif cid == "cheer":

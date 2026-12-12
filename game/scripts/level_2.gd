@@ -20,6 +20,7 @@ func _ready() -> void:
 	_build_tech_hub()
 	_build_downtown_cafe()
 	_build_downtown_street_life()
+	build_map_perimeter(38.0, 29.0, true)
 	_spawn_interactables_and_npcs()
 	_spawn_ambient_pedestrians()
 
@@ -114,9 +115,12 @@ func _build_downtown_blocks() -> void:
 	# North side of the main street (fronts face the street)
 	_building("building-h", -20.0, -9.6)
 	_building("building-f", -12.0, -9.5) # Alex's boutique
-	_building("building-j", -1.5, -9.6)
-	_building("building-l", 13.5, -9.6)
+	_building("building-skyscraper-a", -1.5, -10.8, 0.0, 5.2) # Apex Tower (single accessible rooftop)
+	_building("building-m", 13.5, -10.2, 0.0, 5.0) # Horizon Stock Exchange
 	_building("building-g", 15.0, -17.0, -90.0, 5.2)
+
+	spawn_sign("APEX TOWER · ROOFTOP", Vector3(1.2, 3.2, -6.5), 0.0, Color(1.0, 0.90, 0.56))
+	spawn_sign("HORIZON STOCK EXCHANGE", Vector3(13.5, 3.2, -6.3), 0.0, Color(0.55, 0.95, 0.72))
 
 	# South side (rotated to face the street)
 	_building("building-g", -24.5, 10.0, 180.0)
@@ -298,7 +302,7 @@ func _spawn_interactables_and_npcs() -> void:
 	var x1 := x0 + 3.0 * L_TILE
 
 	spawn_interactable("res://scripts/laptop.gd", "Laptop", Vector3(x0 + 1.3, 0.9, z0 + 2.9), Vector3(2.6, 2.0, 2.0), 1.5)
-	spawn_interactable("res://scripts/bed.gd", "Bed", Vector3(x1 - 2.8, 0.7, z0 + 5.0), Vector3(2.4, 2.0, 2.4), 1.3)
+	spawn_interactable("res://scripts/bed.gd", "Bed", Vector3(x1 - 1.75, 0.7, z0 + 4.45), Vector3(3.4, 2.2, 3.6), 1.3)
 	spawn_interactable("res://scripts/ending_trigger.gd", "EndingTrigger", Vector3(x0 + 3.6, 0.6, z0 + 0.45))
 
 	spawn_interactable("res://scripts/npc_alex.gd", "Alex", Vector3(-9.0, 0.0, -5.0), Vector3(2.4, 2.2, 2.4), 2.1)
@@ -310,6 +314,16 @@ func _spawn_interactables_and_npcs() -> void:
 	spawn_interactable("res://scripts/npc_priya.gd", "Priya", Vector3(21.6, 0.0, 10.0), Vector3(2.6, 2.2, 2.6), 2.1)
 
 	spawn_interactable("res://scripts/cafe_barista.gd", "Barista", Vector3(22.5, 0.0, -5.6), Vector3(2.6, 2.2, 2.6), 2.1)
+
+	# Functional Building Entrances (Modular Floor & Single Rooftop Access)
+	var p_apex := spawn_interactable("res://scripts/building_portal.gd", "PortalApexTower", Vector3(1.2, 0.7, -5.8), Vector3(2.8, 2.2, 2.4), 1.9)
+	p_apex.call("configure", "apex_tower")
+	var p_exchange := spawn_interactable("res://scripts/building_portal.gd", "PortalStockExchange", Vector3(13.5, 0.7, -5.8), Vector3(3.0, 2.2, 2.4), 1.9)
+	p_exchange.call("configure", "stock_exchange")
+	var p_boutique := spawn_interactable("res://scripts/building_portal.gd", "PortalBoutique", Vector3(-12.2, 0.7, -5.8), Vector3(2.6, 2.2, 2.2), 1.9)
+	p_boutique.call("configure", "boutique_studio")
+	var p_tech := spawn_interactable("res://scripts/building_portal.gd", "PortalTechHub", Vector3(22.6, 0.7, 6.2), Vector3(2.6, 2.2, 2.2), 1.9)
+	p_tech.call("configure", "tech_hub_studio")
 
 
 func _build_downtown_street_life() -> void:

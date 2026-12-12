@@ -43,22 +43,36 @@ func _do_interact() -> void:
 				if cid == "specialty":
 					if not GameState.spend_energy(30):
 						return
-					GameState.set_l2_flag("helped_alex", true)
-					GameState.add_money(95)
-					GameState.add_stat("business_skill", 2)
-					GameState.add_stat("confidence", 1)
-					GameState.add_reputation(2)
-					play_emote("Victory")
-					GameState.set_objective("Mentor Leo at Coworking or pitch Priya at the Tech Hub!")
+					main.run_work_minigame({
+						"title": "BOUTIQUE UPGRADE",
+						"subtitle": "Polish Alex's store (+$25 tip & +1 Rep on 3/3)!",
+						"on_complete": func(perfect_hits: int, _score: int):
+							var bonus := 25 if perfect_hits >= 3 else 0
+							GameState.set_l2_flag("helped_alex", true)
+							GameState.add_money(95 + bonus)
+							GameState.add_stat("business_skill", 2)
+							GameState.add_stat("confidence", 1)
+							GameState.add_reputation(2 + (1 if perfect_hits >= 3 else 0))
+							play_emote("Victory")
+							spawn_popup("+$%d! +Rep" % (95 + bonus), Color(0.98, 0.83, 0.44))
+							GameState.set_objective("Mentor Leo at Coworking or pitch Priya at the Tech Hub!")
+					})
 				else:
 					if not GameState.spend_energy(20):
 						return
-					GameState.set_l2_flag("helped_alex", true)
-					GameState.add_money(70)
-					GameState.add_stat("technical_skill", 1)
-					GameState.add_reputation(1)
-					play_emote("Victory")
-					GameState.set_objective("Mentor Leo at Coworking or pitch Priya at the Tech Hub!")
+					main.run_work_minigame({
+						"title": "BOUTIQUE CATALOG",
+						"subtitle": "Ship a crisp storefront (+$15 tip on 3/3)!",
+						"on_complete": func(perfect_hits: int, _score: int):
+							var bonus := 15 if perfect_hits >= 3 else 0
+							GameState.set_l2_flag("helped_alex", true)
+							GameState.add_money(70 + bonus)
+							GameState.add_stat("technical_skill", 1)
+							GameState.add_reputation(1)
+							play_emote("Victory")
+							spawn_popup("+$%d! +1 Rep" % (70 + bonus), Color(0.98, 0.83, 0.44))
+							GameState.set_objective("Mentor Leo at Coworking or pitch Priya at the Tech Hub!")
+					})
 		})
 	else:
 		main.start_dialogue({

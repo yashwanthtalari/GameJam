@@ -179,6 +179,52 @@ func spawn_sidewalk(center: Vector3, size_xz: Vector2, color: Color = Color(0.7,
 	mesh_inst.position = Vector3(center.x, 0.02, center.z)
 	add_child(mesh_inst)
 
+## Surrounds the playable ground with an extended horizon apron, treeline, distant buildings, and invisible bounds.
+func build_map_perimeter(half_w: float, half_d: float, is_downtown: bool = false) -> void:
+	# Extended horizon plane so camera never sees a floating island cutoff
+	var apron := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(half_w * 4.5, half_d * 4.5)
+	apron.mesh = pm
+	apron.material_override = flat_material(Color(0.22, 0.25, 0.27) if is_downtown else Color(0.24, 0.38, 0.24), 0.98)
+	apron.position = Vector3(0.0, -0.04, 0.0)
+	add_child(apron)
+
+	# Soft invisible play-area bounds
+	add_collider(Vector3(0.0, 2.0, -half_d - 0.5), Vector3(half_w * 2.0 + 2.0, 4.0, 1.0), 1)
+	add_collider(Vector3(0.0, 2.0, half_d + 0.5), Vector3(half_w * 2.0 + 2.0, 4.0, 1.0), 1)
+	add_collider(Vector3(-half_w - 0.5, 2.0, 0.0), Vector3(1.0, 4.0, half_d * 2.0 + 2.0), 1)
+	add_collider(Vector3(half_w + 0.5, 2.0, 0.0), Vector3(1.0, 4.0, half_d * 2.0 + 2.0), 1)
+
+	var tree_models: Array[String] = ["tree_detailed", "tree_oak", "tree_detailed_fall"]
+	var low_bldgs: Array[String] = ["low-detail-building-a", "low-detail-building-b", "low-detail-building-c", "low-detail-building-e", "low-detail-building-g", "low-detail-building-j", "low-detail-building-wide-a"]
+	var idx := 0
+	var x := -half_w + 1.0
+	while x <= half_w - 1.0:
+		if absf(x - 6.0) > 4.0: # keep north-south road end open visually
+			add_nature(tree_models[idx % tree_models.size()], Vector3(x, 0.0, -half_d - 1.5), float((idx * 47) % 360), 3.6 + float(idx % 3) * 0.4)
+			add_nature(tree_models[(idx + 1) % tree_models.size()], Vector3(x, 0.0, half_d + 1.5), float((idx * 61) % 360), 3.6 + float((idx + 1) % 3) * 0.4)
+		if is_downtown or (idx % 2 == 0):
+			var b_n: String = low_bldgs[idx % low_bldgs.size()]
+			place("buildings/" + b_n + ".glb", Vector3(x, 0.0, -half_d - 6.5), 0.0, 6.2 if is_downtown else 4.8, false, {}, {}, Vector3.ZERO, false)
+			var b_s: String = low_bldgs[(idx + 3) % low_bldgs.size()]
+			place("buildings/" + b_s + ".glb", Vector3(x, 0.0, half_d + 7.5), 180.0, 5.8 if is_downtown else 4.6, false, {}, {}, Vector3.ZERO, false)
+		idx += 1
+		x += 6.5
+
+	var z := -half_d + 3.0
+	while z <= half_d - 3.0:
+		if absf(z) > 4.2: # keep east-west street ends open visually
+			add_nature(tree_models[idx % tree_models.size()], Vector3(-half_w - 1.5, 0.0, z), float((idx * 53) % 360), 3.6 + float(idx % 2) * 0.5)
+			add_nature(tree_models[(idx + 2) % tree_models.size()], Vector3(half_w + 1.5, 0.0, z), float((idx * 37) % 360), 3.6 + float(idx % 2) * 0.5)
+			if is_downtown or (idx % 2 == 1):
+				var b_w: String = low_bldgs[(idx + 1) % low_bldgs.size()]
+				place("buildings/" + b_w + ".glb", Vector3(-half_w - 7.0, 0.0, z), 90.0, 5.8 if is_downtown else 4.6, false, {}, {}, Vector3.ZERO, false)
+				var b_e: String = low_bldgs[(idx + 4) % low_bldgs.size()]
+				place("buildings/" + b_e + ".glb", Vector3(half_w + 7.0, 0.0, z), -90.0, 5.8 if is_downtown else 4.6, false, {}, {}, Vector3.ZERO, false)
+		idx += 1
+		z += 6.5
+
 
 ## Road tile (6 m squares) centred on pos.
 func spawn_road(model: String, pos: Vector3, rot_y: float = 0.0) -> Node3D:

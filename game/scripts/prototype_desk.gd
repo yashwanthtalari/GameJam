@@ -61,13 +61,21 @@ func _interact_level1() -> void:
 			],
 			"on_choice": func(cid: String):
 				if cid == "build" and GameState.spend_energy(20):
-					GameState.set_flag("built_prototype", true)
-					GameState.add_stat("technical_skill", 2)
-					GameState.add_stat("business_skill", 1)
-					GameState.add_stat("discipline", 1)
-					AudioManager.play("skill_up")
-					GameState.notify("Prototype built. Show it to Sam.", "skill")
-					GameState.set_objective("Show your Shop Page prototype to Sam (demonstrate how it helps).")
+					main.run_work_minigame({
+						"title": "CRAFT SHOP PAGE KIT",
+						"subtitle": "Ship a clean reusable prototype (+1 extra Biz on 3/3)!",
+						"on_complete": func(perfect_hits: int, _score: int):
+							GameState.set_flag("built_prototype", true)
+							GameState.add_stat("technical_skill", 2)
+							GameState.add_stat("business_skill", 1)
+							GameState.add_stat("discipline", 1)
+							if perfect_hits >= 3:
+								GameState.add_stat("business_skill", 1)
+							AudioManager.play("skill_up")
+							spawn_popup("Prototype Ready!", Color(0.45, 0.95, 0.68))
+							GameState.notify("Prototype built. Show it to Sam.", "skill")
+							GameState.set_objective("Show your Shop Page prototype to Sam (demonstrate how it helps).")
+					})
 		})
 	else:
 		main.start_dialogue({
@@ -105,16 +113,30 @@ func _interact_level2() -> void:
 			if cid == "gig_a":
 				if not GameState.spend_energy(25):
 					return
-				GameState.set_l2_flag("daily_gig_done", true)
-				GameState.add_money(pay_a)
-				GameState.add_stat("technical_skill", 1)
-				GameState.add_reputation(1)
+				main.run_work_minigame({
+					"title": "FREELANCE MOBILE MENU",
+					"subtitle": "Hit 3/3 green beats for a +$20 client tip!",
+					"on_complete": func(perfect_hits: int, _score: int):
+						var tip := 20 if perfect_hits >= 3 else (10 if perfect_hits >= 2 else 0)
+						GameState.set_l2_flag("daily_gig_done", true)
+						GameState.add_money(pay_a + tip)
+						GameState.add_stat("technical_skill", 1)
+						GameState.add_reputation(1)
+						spawn_popup("+$%d!" % (pay_a + tip), Color(0.98, 0.83, 0.44))
+				})
 			elif cid == "gig_b":
 				if not GameState.spend_energy(35):
 					return
-				GameState.set_l2_flag("daily_gig_done", true)
-				GameState.add_money(pay_b)
-				GameState.add_stat("business_skill", 1)
-				GameState.add_stat("communication", 1)
-				GameState.add_reputation(1)
+				main.run_work_minigame({
+					"title": "EVENT MICROSITE LAUNCH",
+					"subtitle": "Hit 3/3 green beats for a +$25 client tip!",
+					"on_complete": func(perfect_hits: int, _score: int):
+						var tip := 25 if perfect_hits >= 3 else (10 if perfect_hits >= 2 else 0)
+						GameState.set_l2_flag("daily_gig_done", true)
+						GameState.add_money(pay_b + tip)
+						GameState.add_stat("business_skill", 1)
+						GameState.add_stat("communication", 1)
+						GameState.add_reputation(1)
+						spawn_popup("+$%d!" % (pay_b + tip), Color(0.98, 0.83, 0.44))
+				})
 	})

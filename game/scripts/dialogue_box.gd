@@ -34,6 +34,13 @@ const SPEAKER_COLORS := {
 	"Alex": Color(0.98, 0.65, 0.8),
 	"Leo": Color(0.55, 0.95, 0.72),
 	"Priya": Color(0.75, 0.72, 1.0),
+	"Elena": Color(0.72, 0.90, 1.0),
+	"Marcus": Color(0.98, 0.80, 0.42),
+	"Clara": Color(0.98, 0.65, 0.85),
+	"Devon": Color(0.52, 0.92, 0.98),
+	"Victor": Color(0.86, 0.74, 1.0),
+	"Nadia": Color(0.48, 0.96, 0.74),
+	"Arthur": Color(0.96, 0.82, 0.52),
 }
 
 func _ready() -> void:

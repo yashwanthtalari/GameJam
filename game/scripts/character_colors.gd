@@ -44,6 +44,14 @@ const PALETTES := {
 		"Clothes": Color("#e8e8e8"), "DarkClothes": Color("#3f3f45"),
 		"Band": Color("#7a1a14"), "Hat": Color("#ece2cf"),
 	},
+	"Doctor_Female_Young": { # Arthur / Advisor
+		"Skin": Color("#cfa076"), "Face": Color("#fff3e2"), "Hair": Color("#4c3322"),
+		"Clothes": Color("#2a425e"), "Shirt": Color("#dce6f2"), "Pants": Color("#1d2636"), "Belt": Color("#3a2415"),
+	},
+	"Doctor_Male_Young": { # Victor / Executive Director
+		"Skin": Color("#deb188"), "Face": Color("#fff3e2"), "Hair": Color("#26221e"),
+		"Clothes": Color("#1f2838"), "Shirt": Color("#e6edf5"), "Pants": Color("#161b26"), "Belt": Color("#3a2415"),
+	},
 }
 
 static func apply(model_root: Node, model_file: String, outfit_tint: Color = Color.WHITE) -> void:

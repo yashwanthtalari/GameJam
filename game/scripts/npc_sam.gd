@@ -122,49 +122,58 @@ func _help_sam(mode: String) -> void:
 	var energy_cost := 15 if mode == "understand" else 20
 	if not GameState.spend_energy(energy_cost):
 		return
-	GameState.set_flag("helped_npc", true)
-	GameState.remember("sam", "helped", true)
-	GameState.remember("sam", "help_mode", mode)
-	var trust := 2
-	if mode == "understand":
-		GameState.add_stat("communication", 2)
-		GameState.add_stat("confidence", 1)
-		GameState.add_stat("business_skill", 1)
-		GameState.remember("sam", "felt_heard", true)
-		trust = 3
-	else:
-		GameState.add_stat("technical_skill", 1)
-		GameState.add_stat("business_skill", 1)
-		GameState.add_stat("communication", 1)
-		GameState.remember("sam", "felt_heard", false)
-		trust = 2
-	GameState.remember("sam", "trust", trust)
-	GameState.add_reputation(1)
-	AudioManager.play("trust")
-	if mode == "understand":
-		main.start_dialogue({
-			"speaker": "Sam",
-			"role": "Neighbor / Small Shop Owner",
-			"trust_text": "Trust: %d/3" % trust,
-			"pages": [
-				"You asked the right questions first. Turns out customers just needed a clear menu, hours, and one big 'Order' button.",
-				"We fixed the layout together. It feels simple now - and it actually works on my phone.",
-				"Honestly... thank you. Go talk to Maya at the Coworking Space. I'll mention your name."
-			]
-		})
-		GameState.notify("You helped Sam by listening first. Trust is high. (+Rep)", "trust")
-	else:
-		main.start_dialogue({
-			"speaker": "Sam",
-			"role": "Neighbor / Small Shop Owner",
-			"trust_text": "Trust: %d/3" % trust,
-			"pages": [
-				"You jumped in and rebuilt the form. It's cleaner and the order button works now.",
-				"Thanks - that saved me. If you talk to Maya at the Coworking Space, I can vouch for you."
-			]
-		})
-		GameState.notify("You fixed Sam's order form. Trust gained. (+Rep)", "trust")
-	GameState.set_objective("Meet Maya at the Coworking Space lounge.")
+	main.run_work_minigame({
+		"title": "FIX SAM'S MOBILE FORM",
+		"subtitle": "Align the buttons cleanly (+1 Tech bonus on 3/3)!",
+		"on_complete": func(perfect_hits: int, _score: int):
+			GameState.set_flag("helped_npc", true)
+			GameState.remember("sam", "helped", true)
+			GameState.remember("sam", "help_mode", mode)
+			var trust := 2
+			if mode == "understand":
+				GameState.add_stat("communication", 2)
+				GameState.add_stat("confidence", 1)
+				GameState.add_stat("business_skill", 1)
+				GameState.remember("sam", "felt_heard", true)
+				trust = 3
+			else:
+				GameState.add_stat("technical_skill", 1)
+				GameState.add_stat("business_skill", 1)
+				GameState.add_stat("communication", 1)
+				GameState.remember("sam", "felt_heard", false)
+				trust = 2
+			if perfect_hits >= 3:
+				GameState.add_stat("technical_skill", 1)
+			GameState.remember("sam", "trust", trust)
+			GameState.add_reputation(1)
+			play_emote("Victory")
+			spawn_popup("Trust +%d! +1 Rep" % trust, Color(0.98, 0.83, 0.44))
+			AudioManager.play("trust")
+			if mode == "understand":
+				main.start_dialogue({
+					"speaker": "Sam",
+					"role": "Neighbor / Small Shop Owner",
+					"trust_text": "Trust: %d/3" % trust,
+					"pages": [
+						"You asked the right questions first. Turns out customers just needed a clear menu, hours, and one big 'Order' button.",
+						"We fixed the layout together. It feels simple now - and it actually works on my phone.",
+						"Honestly... thank you. Go talk to Maya at the Coworking Space. I'll mention your name."
+					]
+				})
+				GameState.notify("You helped Sam by listening first. Trust is high. (+Rep)", "trust")
+			else:
+				main.start_dialogue({
+					"speaker": "Sam",
+					"role": "Neighbor / Small Shop Owner",
+					"trust_text": "Trust: %d/3" % trust,
+					"pages": [
+						"You jumped in and rebuilt the form. It's cleaner and the order button works now.",
+						"Thanks - that saved me. If you talk to Maya at the Coworking Space, I can vouch for you."
+					]
+				})
+				GameState.notify("You fixed Sam's order form. Trust gained. (+Rep)", "trust")
+			GameState.set_objective("Meet Maya at the Coworking Space lounge.")
+	})
 
 func _demo_to_sam() -> void:
 	var trust := int(GameState.get_memory("sam", "trust", 1))

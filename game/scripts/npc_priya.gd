@@ -71,5 +71,6 @@ func _do_interact() -> void:
 				GameState.add_stat("confidence", 2)
 				GameState.add_reputation(3)
 				play_emote("Victory")
+				spawn_popup("+$%d Retainer!" % total_pay, Color(0.98, 0.83, 0.44))
 				GameState.set_objective("Return to your Loft Doorway mat to celebrate Level 2 (E)!")
 	})

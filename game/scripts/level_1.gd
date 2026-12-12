@@ -19,6 +19,7 @@ func _ready() -> void:
 	_build_cafe()
 	_build_park()
 	_build_street_life_and_foliage()
+	build_map_perimeter(33.0, 26.0, false)
 	_spawn_interactables_and_npcs()
 	_spawn_ambient_pedestrians()
 

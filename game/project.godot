@@ -19,6 +19,8 @@ config/icon="res://icon.svg"
 
 GameState="*res://scripts/game_state.gd"
 AudioManager="*res://scripts/audio_manager.gd"
+MarketSim="*res://scripts/market_sim.gd"
+TaskManager="*res://scripts/task_manager.gd"
 
 [display]
 

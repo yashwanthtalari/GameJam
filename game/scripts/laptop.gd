@@ -40,17 +40,28 @@ func _interact_level1() -> void:
 					return
 				if not GameState.spend_energy(15):
 					return
-				GameState.set_flag("learned_skill", true)
-				if cid == "web":
-					GameState.add_stat("technical_skill", 2)
-					GameState.add_stat("confidence", 1)
-				else:
-					GameState.add_stat("technical_skill", 1)
-					GameState.add_stat("business_skill", 1)
-					GameState.add_stat("confidence", 1)
-				AudioManager.play("skill_up")
-				GameState.notify("Skill unlocked! Head to the Practice Desk.", "skill")
-				GameState.set_objective("Practice building a tiny page at the Practice Desk (E).")
+				main.run_work_minigame({
+					"title": "LEARN STARTER SKILL",
+					"subtitle": "Align 3 concepts cleanly for a bonus +1 Tech!",
+					"on_complete": func(perfect_hits: int, _score: int):
+						GameState.set_flag("learned_skill", true)
+						if cid == "web":
+							GameState.add_stat("technical_skill", 2)
+							GameState.add_stat("confidence", 1)
+						else:
+							GameState.add_stat("technical_skill", 1)
+							GameState.add_stat("business_skill", 1)
+							GameState.add_stat("confidence", 1)
+						var bonus := 1 if perfect_hits >= 3 else 0
+						if bonus > 0:
+							GameState.add_stat("technical_skill", bonus)
+							GameState.notify("Flawless Focus! Bonus +1 Tech", "skill")
+						else:
+							GameState.notify("Skill unlocked! Head to the Practice Desk.", "skill")
+						AudioManager.play("skill_up")
+						spawn_popup("+%d Tech!" % (2 + bonus if cid == "web" else 1 + bonus), Color(0.45, 0.95, 0.68))
+						GameState.set_objective("Practice building a tiny page at the Practice Desk (E).")
+				})
 		})
 	else:
 		main.start_dialogue({

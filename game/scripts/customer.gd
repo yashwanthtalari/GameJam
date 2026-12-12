@@ -58,6 +58,7 @@ func _do_interact() -> void:
 				GameState.add_stat("communication", 1)
 				GameState.add_reputation(2)
 				play_emote("Victory")
+				spawn_popup("+$%d! +2 Rep" % payout, Color(0.98, 0.83, 0.44))
 				GameState.set_objective("Return to your Apartment Doorway mat to reflect on your breakthrough (E).")
 		})
 	else:

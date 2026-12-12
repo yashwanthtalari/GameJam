@@ -77,17 +77,30 @@ func _next() -> void:
 		_dlg()._finish_typing()
 		await _settle(2)
 
-func _choose(id: String) -> void:
+func _finish_minigame_if_open(capture_label: String = "") -> void:
+	var mg: Node = _hud().work_minigame
+	if mg and mg.is_active():
+		await _settle(3)
+		if capture_label != "":
+			await _shot(capture_label)
+		mg._perfect_hits = 3
+		mg._total_score = 6
+		mg._finish_minigame()
+		await _settle(3)
+
+func _choose(id: String, minigame_shot: String = "") -> void:
 	while _dlg().is_open() and not _dlg().has_choice(id) and _dlg()._choice_buttons.is_empty():
 		_dlg()._on_next_pressed()
 		await _settle(1)
 	if _dlg().is_open() and _dlg().has_choice(id):
 		_dlg()._select_choice(id)
-	await _settle()
+	await _settle(4)
+	await _finish_minigame_if_open(minigame_shot)
 
 func _run() -> void:
 	main = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
+	_gs().run_mode = "story"
 	await _settle(4)
 
 	# 1. Title, Settings, Credits
@@ -116,7 +129,7 @@ func _run() -> void:
 
 	await _open("Laptop")
 	await _shot("04_laptop_choices")
-	await _choose("web")
+	await _choose("web", "04b_work_minigame")
 	await _open("PracticeDesk")
 	await _shot("05_practice_choices")
 	await _choose("bakery")
@@ -203,6 +216,8 @@ func _run() -> void:
 	await _next()
 	await _shot("22c_l2_leo_mentor")
 	await _choose("mentor")
+	_level().get_node("Leo")._play_default_idle()
+	await _settle(4)
 
 	_place(Vector3(12.6, 1.0, 5.0), Vector3(13.0, 1.0, 6.75))
 	await _open("PrototypeDesk")

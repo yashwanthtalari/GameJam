@@ -19,11 +19,14 @@ var _step_timer := 0.0
 @onready var camera: Camera3D = $CamPivot/SpringArm3D/Camera3D
 
 var room_camera_locked := false
+var panorama_mode := false
 var _default_spring_length := 5.4
 var _outdoor_zoom := 5.4
 var _target_spring_length := 5.4
+var _target_fov := 65.0
 var _default_cam_local_pos := Vector3.ZERO
 var _default_cam_local_rot := Vector3.ZERO
+var _default_pivot_pos := Vector3(0.0, 0.72, 0.0)
 var _default_pivot_rot := Vector3(deg_to_rad(-22), 0.0, 0.0)
 
 func _ready() -> void:
@@ -35,7 +38,9 @@ func _ready() -> void:
 	_target_spring_length = spring_arm.spring_length
 	_default_cam_local_pos = camera.position
 	_default_cam_local_rot = camera.rotation
+	_default_pivot_pos = cam_pivot.position
 	_default_pivot_rot = cam_pivot.rotation
+	_target_fov = camera.fov
 	_setup_character_mesh()
 
 func _setup_character_mesh() -> void:
@@ -83,30 +88,57 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		elif not room_camera_locked and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		elif not room_camera_locked and not panorama_mode and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_outdoor_zoom = clampf(_outdoor_zoom - 0.45, 3.8, 7.8)
 			_target_spring_length = _outdoor_zoom
-		elif not room_camera_locked and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		elif not room_camera_locked and not panorama_mode and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_outdoor_zoom = clampf(_outdoor_zoom + 0.45, 3.8, 7.8)
 			_target_spring_length = _outdoor_zoom
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (panorama_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))):
 		if room_camera_locked:
 			return
 		var sens: float = GameState.mouse_sensitivity
 		rotate_y(-event.relative.x * sens)
 		cam_pivot.rotate_x(-event.relative.y * sens)
-		cam_pivot.rotation.x = clamp(cam_pivot.rotation.x, deg_to_rad(-45), deg_to_rad(15))
+		var min_pitch := deg_to_rad(-55) if panorama_mode else deg_to_rad(-45)
+		var max_pitch := deg_to_rad(38) if panorama_mode else deg_to_rad(15)
+		cam_pivot.rotation.x = clamp(cam_pivot.rotation.x, min_pitch, max_pitch)
+
+func set_panorama_mode(active: bool) -> void:
+	panorama_mode = active
+	if active:
+		room_camera_locked = false
+		_target_spring_length = 0.25
+		_target_fov = 78.0
+		cam_pivot.position = _default_pivot_pos + Vector3(0.0, 0.55, 0.0)
+		cam_pivot.rotation = Vector3(deg_to_rad(-6.0), 0.0, 0.0)
+		if _visual_root:
+			_visual_root.visible = false
+	else:
+		_target_spring_length = _outdoor_zoom
+		_target_fov = 65.0
+		cam_pivot.position = _default_pivot_pos
+		cam_pivot.rotation.x = clamp(_default_pivot_rot.x, deg_to_rad(-45), deg_to_rad(15))
+		cam_pivot.rotation.y = _default_pivot_rot.y
+		if _visual_root:
+			_visual_root.visible = true
 
 func set_room_camera(active: bool) -> void:
+	if active and panorama_mode:
+		set_panorama_mode(false)
 	room_camera_locked = active
 	if active:
 		# Top-tilt fixed view for interior rooms.
 		_target_spring_length = 6.0
+		_target_fov = 65.0
+		cam_pivot.position = _default_pivot_pos
 		cam_pivot.rotation = Vector3(deg_to_rad(-55), 0.0, 0.0)
 		camera.rotation = Vector3.ZERO
 		camera.position = Vector3.ZERO
 	else:
 		_target_spring_length = _outdoor_zoom
+		_target_fov = 65.0
+		cam_pivot.position = _default_pivot_pos
 		cam_pivot.rotation.x = clamp(_default_pivot_rot.x, deg_to_rad(-45), deg_to_rad(15))
 		cam_pivot.rotation.y = _default_pivot_rot.y
 		camera.position = _default_cam_local_pos
@@ -114,14 +146,22 @@ func set_room_camera(active: bool) -> void:
 
 func _process(delta: float) -> void:
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, _target_spring_length, minf(1.0, delta * 10.0))
+	camera.fov = lerpf(camera.fov, _target_fov, minf(1.0, delta * 8.0))
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
-	if GameState.ui_blocking:
+	if GameState.ui_blocking or panorama_mode:
 		velocity.x = move_toward(velocity.x, 0, run_speed)
 		velocity.z = move_toward(velocity.z, 0, run_speed)
+		if panorama_mode and not GameState.ui_blocking:
+			var yaw_turn: float = Input.get_axis("move_right", "move_left")
+			var pitch_turn: float = Input.get_axis("move_back", "move_forward")
+			if absf(yaw_turn) > 0.01:
+				rotate_y(yaw_turn * delta * 1.65)
+			if absf(pitch_turn) > 0.01:
+				cam_pivot.rotation.x = clampf(cam_pivot.rotation.x + pitch_turn * delta * 1.15, deg_to_rad(-55), deg_to_rad(38))
 		move_and_slide()
 		_play_anim("Idle", true)
 		return

@@ -239,5 +239,27 @@ func _run_tests() -> void:
 	main._update_music_state()
 	_assert(AM._current_music_name == "downtown", "Level 2 outdoor music plays downtown instead of ending")
 
+	# ---------- Story mode hides speedrun timer + WorkMinigame ----------
+	GS.run_mode = "story"
+	GS.save_save()
+	main.hud._refresh()
+	_assert(not main.hud.day_level_label.text.contains("PB"), "Story mode HUD hides speedrun PB timer")
+
+	var mg: Node = main.hud.work_minigame
+	mg._force_interactive = true
+	var mg_done := [false, 0]
+	mg.start_minigame({
+		"title": "TEST ALIGN",
+		"rounds": 3,
+		"on_complete": func(p_hits: int, score: int):
+			mg_done[0] = true
+			mg_done[1] = score
+	})
+	_assert(mg.is_active() and mg.visible, "WorkMinigame opens interactively")
+	mg._cursor = mg._target_center
+	mg.hit()
+	mg._finish_minigame()
+	_assert(mg_done[0] == true and mg_done[1] == 2 and not mg.is_active(), "WorkMinigame scores hit and finishes cleanly")
+
 	print("SUMMARY: failures=", failures)
 	quit(1 if failures > 0 else 0)
