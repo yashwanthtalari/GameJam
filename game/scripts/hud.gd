@@ -5,6 +5,8 @@ extends Control
 signal start_level_requested(level_num: int)
 signal continue_saved_requested
 signal restart_level_requested
+## Emitted by the Level 1 start button: main loads Level 1, then plays the voiced intro cinematic.
+signal play_intro_requested
 
 const UiTheme := preload("res://scripts/ui_theme.gd")
 
@@ -27,6 +29,21 @@ var minigame_hub: ColorRect
 var among_us_task: ColorRect
 var building_menu: ColorRect
 var stock_exchange_ui: ColorRect
+var trek_minigame: ColorRect
+var customize_overlay: ColorRect
+
+# Live minimap (bottom-right) + full map overlay (M key) + journal growth visuals.
+var minimap: Control
+var level_card: ColorRect
+var _level_card_title: Label
+var _level_card_sub: Label
+var logo_card: ColorRect
+var _logo_card_tex: TextureRect
+var map_overlay: ColorRect
+var map_canvas: Control
+var _growth_bars: Dictionary = {}
+var _growth_level_lbl: Label
+var _growth_trust_box: VBoxContainer
 
 var start_overlay: ColorRect
 var continue_btn: Button
@@ -40,6 +57,16 @@ var ending_title: Label
 var ending_text: RichTextLabel
 var ending_next_btn: Button
 var mute_btn: Button
+
+# Cinematic narration subtitle bar (bottom-center, letterboxed film captions).
+var narration_panel: PanelContainer
+var _narration_label: Label
+var cinematic_hide_hud := false
+
+# Cinematic letterbox bars + full-screen fade for the intro film.
+var _letterbox_top: ColorRect
+var _letterbox_bottom: ColorRect
+var _fade_rect: ColorRect
 
 var _settings_return_to := "pause"
 var _fullscreen_btn: Button
@@ -266,12 +293,422 @@ func _build_hud() -> void:
 	stock_exchange_ui.set_script(se_script)
 	add_child(stock_exchange_ui)
 
+	# Mountain Trekking — pixelated 2D hanging-climb minigame
+	var trek_script := load("res://scripts/trek_minigame.gd")
+	trek_minigame = ColorRect.new()
+	trek_minigame.set_script(trek_script)
+	trek_minigame.trek_finished.connect(func(reached: bool, pct: float):
+		var mc2 := get_tree().get_first_node_in_group("main_controller")
+		if mc2 and mc2.has_method("_on_trek_finished"):
+			mc2._on_trek_finished(reached, pct)
+	)
+	add_child(trek_minigame)
+
+	# Character customization (live 3D preview turntable)
+	var cust_script := load("res://scripts/customize_overlay.gd")
+	customize_overlay = ColorRect.new()
+	customize_overlay.set_script(cust_script)
+	customize_overlay.closed.connect(_on_customize_closed)
+	add_child(customize_overlay)
+
+	_build_minimap()
+	_build_map_overlay()
+	_build_level_card()
+	_build_logo_card()
+
+	_build_narration_panel()
+	_build_cinematic_frame()
 	_build_start_overlay()
 	_build_pause_overlay()
 	_build_settings_overlay()
 	_build_credits_overlay()
 	_build_journal_overlay()
 	_build_ending_panel()
+
+## Bottom-center narration subtitle bar for the intro cinematic. Text is also spoken
+## aloud via AudioManager.speak_line("Narrator", ...) by main.gd.
+func _build_narration_panel() -> void:
+	narration_panel = PanelContainer.new()
+	narration_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	narration_panel.offset_left = -460
+	narration_panel.offset_top = -132
+	narration_panel.offset_right = 460
+	narration_panel.offset_bottom = -72
+	narration_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.04, 0.07, 0.88), Color(0.98, 0.82, 0.42, 0.45), 10, 18, 8))
+	narration_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	narration_panel.visible = false
+	add_child(narration_panel)
+
+	_narration_label = Label.new()
+	_narration_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_narration_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_narration_label.add_theme_font_size_override("font_size", 16)
+	_narration_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86))
+	narration_panel.add_child(_narration_label)
+
+func show_narration(text: String) -> void:
+	if _narration_label:
+		_narration_label.text = text
+	if narration_panel:
+		narration_panel.visible = true
+
+func hide_narration() -> void:
+	if narration_panel:
+		narration_panel.visible = false
+
+func is_narration_visible() -> bool:
+	return narration_panel != null and narration_panel.visible
+
+## Letterbox bars + fade overlay, created once and animated by the intro film.
+func _build_cinematic_frame() -> void:
+	_letterbox_top = ColorRect.new()
+	_letterbox_top.color = Color(0, 0, 0, 1)
+	_letterbox_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_letterbox_top.offset_bottom = 0
+	_letterbox_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_letterbox_top)
+
+	_letterbox_bottom = ColorRect.new()
+	_letterbox_bottom.color = Color(0, 0, 0, 1)
+	_letterbox_bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_letterbox_bottom.offset_top = 0
+	_letterbox_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_letterbox_bottom)
+
+	_fade_rect = ColorRect.new()
+	_fade_rect.color = Color(0, 0, 0, 1)
+	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade_rect.modulate.a = 0.0
+	add_child(_fade_rect)
+
+## Animates the letterbox bars in (film start) or out (film end). Bar height ~9% of screen.
+func set_letterbox(on: bool) -> void:
+	if not _letterbox_top or not _letterbox_bottom:
+		return
+	var bar := DisplayServer.window_get_size().y * 0.09 if on else 0.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_letterbox_top, "offset_bottom", bar, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_letterbox_bottom, "offset_top", -bar, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+## Fades the whole screen to/from black (film open/close, shot transitions).
+func fade_screen(to_black: bool, dur: float = 0.7) -> void:
+	if not _fade_rect:
+		return
+	var tw := create_tween()
+	tw.tween_property(_fade_rect, "modulate:a", 1.0 if to_black else 0.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+## During the intro film the gameplay HUD hides itself (top bar, toasts, compass);
+## the narration subtitle bar stays up. main.gd toggles this around the cinematic.
+func set_cinematic_hud_hidden(hidden: bool) -> void:
+	cinematic_hide_hud = hidden
+	if hidden:
+		if top_margin:
+			top_margin.visible = false
+		if toast_box:
+			toast_box.visible = false
+		if compass_panel:
+			compass_panel.visible = false
+		if onboarding_panel:
+			onboarding_panel.visible = false
+
+# ---------------------------------------------------------------------- maps
+# One shared renderer draws both the live minimap and the full map overlay:
+# parchment district, roads, POI dots with labels (full map), NPC dots, the
+# pulsing objective star with a navigation line, and the player arrow.
+
+const MAP_POIS_L1 := [
+	["Apartment", Vector3(-12.4, 0, 8.8)],
+	["Sam's Shop", Vector3(-6.0, 0, -7.0)],
+	["Coworking", Vector3(14.8, 0, 11.0)],
+	["Corner Café", Vector3(24.0, 0, -6.0)],
+	["Park & Trailhead", Vector3(25.0, 0, 19.5)],
+]
+const MAP_POIS_L2 := [
+	["Loft (Home)", Vector3(-14.4, 0, 8.8)],
+	["Apex Tower", Vector3(1.2, 0, -6.0)],
+	["Stock Exchange", Vector3(13.5, 0, -6.0)],
+	["Alex's Boutique", Vector3(-10.5, 0, -5.8)],
+	["Tech Hub", Vector3(22.6, 0, 6.2)],
+	["Coworking Hub", Vector3(12.6, 0, 6.8)],
+]
+const MAP_NPC_NAMES := ["Sam", "Maya", "Alex", "Leo", "Priya", "Customer", "Barista"]
+
+var _minimap_timer := 0.0
+
+func _build_minimap() -> void:
+	minimap = Control.new()
+	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	minimap.offset_left = -196
+	minimap.offset_top = -152
+	minimap.offset_right = -16
+	minimap.offset_bottom = -16
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.draw.connect(func(): _draw_map_into(minimap, minimap.get_rect(), false))
+	add_child(minimap)
+
+func _build_map_overlay() -> void:
+	map_overlay = ColorRect.new()
+	map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_overlay.color = Color(0.03, 0.05, 0.08, 0.78)
+	map_overlay.visible = false
+	add_child(map_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_overlay.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(820, 600)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.1, 0.15, 0.98), Color(0.95, 0.78, 0.35, 0.8), 14, 24, 18))
+	center.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	card.add_child(v)
+
+	var hdr := Label.new()
+	hdr.text = "TOWN MAP — [M] to close"
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_size_override("font_size", 22)
+	hdr.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
+	v.add_child(hdr)
+
+	map_canvas = Control.new()
+	map_canvas.custom_minimum_size = Vector2(760, 470)
+	map_canvas.draw.connect(func(): _draw_map_into(map_canvas, map_canvas.get_rect(), true))
+	v.add_child(map_canvas)
+
+	var legend := Label.new()
+	legend.text = "◆ Objective   ● People   ▲ You   Gold line = your partly-guided route. Press M again to close."
+	legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	legend.add_theme_font_size_override("font_size", 13)
+	legend.add_theme_color_override("font_color", Color(0.72, 0.78, 0.88))
+	v.add_child(legend)
+
+# ------------------------------------------------------------- brand cards
+# Level-transition intertitle + intro logo moment. Both are pure visuals:
+# mouse_filter IGNORE, never set ui_blocking, auto-fade — so tests and
+# gameplay logic are never gated behind them.
+
+func _brand_texture_rect(path: String, min_size: Vector2) -> TextureRect:
+	var tex := load(path) as Texture2D
+	var tr := TextureRect.new()
+	if tex:
+		tr.texture = tex
+	tr.custom_minimum_size = min_size
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return tr
+
+func _build_level_card() -> void:
+	level_card = ColorRect.new()
+	level_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	level_card.color = Color(0.03, 0.05, 0.1, 0.92)
+	level_card.visible = false
+	level_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(level_card)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level_card.add_child(center)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(v)
+	v.add_child(_brand_texture_rect("res://assets/title_art.png", Vector2(560, 315)))
+	_level_card_title = Label.new()
+	_level_card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_card_title.add_theme_font_size_override("font_size", 34)
+	_level_card_title.add_theme_color_override("font_color", Color(0.98, 0.83, 0.44))
+	v.add_child(_level_card_title)
+	_level_card_sub = Label.new()
+	_level_card_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_card_sub.add_theme_font_size_override("font_size", 17)
+	_level_card_sub.add_theme_color_override("font_color", Color(0.84, 0.89, 0.96))
+	v.add_child(_level_card_sub)
+
+func show_level_card(level_num: int) -> void:
+	if level_card == null:
+		return
+	if level_num == 2:
+		_level_card_title.text = "LEVEL 2 — GROWING MOMENTUM"
+		_level_card_sub.text = "Downtown. New streets, new stakes.\nA sharper look for the climb ahead."
+	else:
+		_level_card_title.text = "LEVEL 1 — THE FIRST BREAKTHROUGH"
+		_level_card_sub.text = "One small skill. One more day."
+	level_card.visible = true
+	level_card.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(level_card, "modulate:a", 1.0, 0.45)
+	tw.tween_interval(1.7)
+	tw.tween_property(level_card, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(func(): level_card.visible = false)
+
+func _build_logo_card() -> void:
+	logo_card = ColorRect.new()
+	logo_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	logo_card.color = Color(0.02, 0.03, 0.06, 1.0)
+	logo_card.visible = false
+	logo_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(logo_card)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo_card.add_child(center)
+	_logo_card_tex = _brand_texture_rect("res://assets/title_art.png", Vector2(560, 315))
+	center.add_child(_logo_card_tex)
+
+func show_logo_card(duration: float = 2.3) -> void:
+	if logo_card == null:
+		return
+	logo_card.visible = true
+	logo_card.modulate.a = 0.0
+	_logo_card_tex.scale = Vector2(0.92, 0.92)
+	_logo_card_tex.pivot_offset = Vector2(280, 157)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(logo_card, "modulate:a", 1.0, 0.5)
+	tw.tween_property(_logo_card_tex, "scale", Vector2.ONE, duration * 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(maxf(0.2, duration - 1.1))
+	tw.tween_property(logo_card, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(func(): logo_card.visible = false)
+
+func toggle_map() -> void:
+	if start_overlay.visible or dialogue_box.is_open() or pause_overlay.visible or ending_panel.visible or settings_overlay.visible or credits_overlay.visible or work_minigame.is_active() or (minigame_hub and minigame_hub.is_active()) or (among_us_task and among_us_task.is_active()) or (trek_minigame and trek_minigame.is_active()) or (building_menu and building_menu.visible) or (stock_exchange_ui and stock_exchange_ui.visible) or journal_overlay.visible:
+		return
+	map_overlay.visible = not map_overlay.visible
+	GameState.ui_blocking = map_overlay.visible
+	if map_overlay.visible:
+		prompt_panel.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		AudioManager.play("open")
+		map_canvas.queue_redraw()
+	else:
+		AudioManager.play("close")
+
+func is_map_visible() -> bool:
+	return map_overlay != null and map_overlay.visible
+
+func _map_bounds() -> Rect2:
+	if GameState.current_level == 2:
+		return Rect2(-38.0, -29.0, 76.0, 58.0)  # x0, z0, w, d (z0 = north edge)
+	return Rect2(-33.0, -26.0, 66.0, 52.0)
+
+func _map_to_screen(rect: Rect2, world: Vector3, bounds: Rect2) -> Vector2:
+	var nx := (world.x - bounds.position.x) / bounds.size.x
+	var nz := (world.z - bounds.position.y) / bounds.size.y  # 0 at north edge
+	# North (-z) is up on the map.
+	return Vector2(rect.position.x + nx * rect.size.x, rect.position.y + nz * rect.size.y)
+
+func _draw_map_into(canvas: Control, rect: Rect2, big: bool) -> void:
+	var main := get_tree().get_first_node_in_group("main_controller") as Node3D
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if not player:
+		return
+	var bounds := _map_bounds()
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
+	var pad := 4.0
+	var plot := Rect2(rect.position + Vector2(pad, pad), rect.size - Vector2(pad * 2.0, pad * 2.0))
+
+	# Parchment + district tint bands.
+	canvas.draw_rect(rect, Color(0.11, 0.13, 0.18, 0.92))
+	canvas.draw_rect(plot, Color(0.16, 0.22, 0.16, 1.0))
+	canvas.draw_rect(plot, Color(0.95, 0.78, 0.35, 0.5), false, 1.5)
+
+	# Roads: EW avenue (z=0) + NS street (x≈6 L1 / x≈6 L2) — drawn as pale bands.
+	var road_col := Color(0.62, 0.6, 0.55, 0.85)
+	for wz in [0.0]:
+		var a := _map_to_screen(plot, Vector3(bounds.position.x, 0, wz), bounds)
+		var b := _map_to_screen(plot, Vector3(bounds.position.x + bounds.size.x, 0, wz), bounds)
+		canvas.draw_line(a + Vector2(0, -3), b + Vector2(0, -3), road_col, 5.0)
+		canvas.draw_line(a + Vector2(0, 3), b + Vector2(0, 3), road_col, 5.0)
+	for wx in [6.0]:
+		var a2 := _map_to_screen(plot, Vector3(wx, 0, bounds.position.y), bounds)
+		var b2 := _map_to_screen(plot, Vector3(wx, 0, bounds.position.y + bounds.size.y), bounds)
+		canvas.draw_line(a2 + Vector2(-3, 0), b2 + Vector2(-3, 0), road_col, 5.0)
+		canvas.draw_line(a2 + Vector2(3, 0), b2 + Vector2(3, 0), road_col, 5.0)
+
+	# POIs (labels drawn directly — no child nodes to leak on redraw).
+	var pois: Array = MAP_POIS_L2 if GameState.current_level == 2 else MAP_POIS_L1
+	var font: Font = ThemeDB.fallback_font
+	for poi in pois:
+		var p: Vector3 = poi[1]
+		var sp := _map_to_screen(plot, p, bounds)
+		if big:
+			canvas.draw_circle(sp, 5.0, Color(0.55, 0.8, 1.0))
+			canvas.draw_string(font, sp + Vector2(8, 4), str(poi[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.9, 0.98))
+		else:
+			canvas.draw_circle(sp, 2.6, Color(0.55, 0.8, 1.0))
+
+	# NPC dots (live positions).
+	var level_node: Node = main.get("_active_level_node") if main else null
+	if level_node:
+		for nm in MAP_NPC_NAMES:
+			var n := level_node.get_node_or_null(nm) as Node3D
+			if n and n.visible:
+				var sp2 := _map_to_screen(plot, n.global_position, bounds)
+				canvas.draw_circle(sp2, 3.2 if big else 2.2, Color(0.98, 0.62, 0.78))
+
+	# Objective: pulsing star + navigation line from the player.
+	var psp := _map_to_screen(plot, player.global_position, bounds)
+	if main and main.has_method("get_objective_target"):
+		var info: Dictionary = main.get_objective_target()
+		if not info.is_empty():
+			var op: Vector3 = info["pos"]
+			var osp := _map_to_screen(plot, op, bounds)
+			# Dashed guide line player -> objective.
+			var seg := osp - psp
+			var seg_len := seg.length()
+			if seg_len > 4.0:
+				var dirv := seg / seg_len
+				var t := 0.0
+				while t < seg_len:
+					canvas.draw_line(psp + dirv * t, psp + dirv * minf(t + 7.0, seg_len), Color(0.98, 0.82, 0.42, 0.85), 2.0)
+					t += 13.0
+			var r := (7.0 if big else 4.5) + pulse * 3.0
+			canvas.draw_arc(osp, r, 0, TAU, 24, Color(0.98, 0.82, 0.42, 0.55 + pulse * 0.4), 2.0)
+			canvas.draw_circle(osp, 3.4 if big else 2.4, Color(0.98, 0.82, 0.42))
+			if big:
+				canvas.draw_string(font, osp + Vector2(9, -8), "→ " + str(info.get("name", "Objective")), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.98, 0.85, 0.5))
+
+	# Player arrow (facing).
+	var fwd := -player.global_transform.basis.z
+	fwd.y = 0.0
+	var fdir := Vector2(fwd.x, -fwd.z).normalized() if fwd.length() > 0.01 else Vector2(0, -1)
+	var side := Vector2(-fdir.y, fdir.x)
+	var sz := 8.0 if big else 5.5
+	var tip := psp + fdir * sz * 1.5
+	var left := psp - fdir * sz + side * sz * 0.8
+	var right := psp - fdir * sz - side * sz * 0.8
+	canvas.draw_colored_polygon(PackedVector2Array([tip, left, right]), Color(1, 1, 1))
+	canvas.draw_circle(psp, 2.0, Color(0.2, 0.2, 0.25))
+
+	# North marker.
+	canvas.draw_string(font, plot.position + Vector2(plot.size.x - 16.0, 16.0), "N▲", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.9, 0.92, 0.95))
+
+## Opens the character customizer from title or pause; returns cleanly on close.
+func open_customize(return_to: String = "pause") -> void:
+	if customize_overlay == null or customize_overlay.visible:
+		return
+	if return_to == "pause":
+		pause_overlay.visible = false
+	elif return_to == "start":
+		start_overlay.visible = false
+	customize_overlay.open_customize(return_to)
+
+func _on_customize_closed(return_to: String) -> void:
+	if return_to == "pause":
+		pause_overlay.visible = true
+		GameState.ui_blocking = true
+	elif return_to == "start":
+		start_overlay.visible = true
+		GameState.ui_blocking = true
+		_refresh()
+	else:
+		GameState.ui_blocking = false
 
 func _is_any_modal_open() -> bool:
 	var minigame_open: bool = false
@@ -283,6 +720,11 @@ func _is_any_modal_open() -> bool:
 		minigame_open = true
 	var building_open: bool = building_menu != null and building_menu.visible
 	var exchange_open: bool = stock_exchange_ui != null and stock_exchange_ui.visible
+	var trek_open: bool = trek_minigame != null and trek_minigame.is_active()
+	var map_open: bool = map_overlay != null and map_overlay.visible
+	var customize_open: bool = customize_overlay != null and customize_overlay.visible
+	if cinematic_hide_hud:
+		return true
 	return (
 		start_overlay.visible
 		or pause_overlay.visible
@@ -293,6 +735,9 @@ func _is_any_modal_open() -> bool:
 		or minigame_open
 		or building_open
 		or exchange_open
+		or trek_open
+		or map_open
+		or customize_open
 	)
 
 func _process(delta: float) -> void:
@@ -319,6 +764,16 @@ func _process(delta: float) -> void:
 						onboarding_panel.visible = false
 				)
 	_update_compass()
+	# Minimap + full map live redraw (throttled to ~9 fps; pulse stays smooth enough).
+	_minimap_timer -= delta
+	if minimap and minimap.visible:
+		if _minimap_timer <= 0.0:
+			_minimap_timer = 0.11
+			minimap.queue_redraw()
+	if map_overlay and map_overlay.visible and map_canvas:
+		map_canvas.queue_redraw()
+	if minimap:
+		minimap.visible = not modal and GameState.current_building == ""
 
 func _update_compass() -> void:
 	if not compass_panel:
@@ -366,28 +821,41 @@ func _update_compass() -> void:
 func _build_start_overlay() -> void:
 	start_overlay = ColorRect.new()
 	start_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	start_overlay.color = Color(0.04, 0.06, 0.1, 0.78)
+	start_overlay.color = Color(0.04, 0.06, 0.1, 1.0)
 	add_child(start_overlay)
+
+	# Full-bleed key art: the sunrise logo art IS the start screen.
+	var art_tex := load("res://assets/title_art.png") as Texture2D
+	if art_tex:
+		var art := TextureRect.new()
+		art.texture = art_tex
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		start_overlay.add_child(art)
+		# Gentle bottom dim so the control cluster reads cleanly over the art.
+		var dim := ColorRect.new()
+		dim.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		dim.offset_top = -340
+		dim.color = Color(0.03, 0.05, 0.1, 0.45)
+		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		start_overlay.add_child(dim)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.offset_top = 130  # sit "in between" the sun/logo (top) and skyline (bottom)
 	start_overlay.add_child(center)
 
+	# Translucent control cluster — all buttons live here, over the art.
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(560, 410)
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.11, 0.17, 0.97), Color(0.98, 0.82, 0.42, 0.82), 16, 32, 26))
+	card.custom_minimum_size = Vector2(520, 0)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.07, 0.12, 0.62), Color(0.98, 0.82, 0.42, 0.55), 16, 30, 20))
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
-
-	var title := Label.new()
-	title.text = "ONE MORE DAY"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 38)
-	title.add_theme_color_override("font_color", Color(0.98, 0.83, 0.44))
-	v.add_child(title)
 
 	var sub := Label.new()
 	sub.text = "Start with one small skill. Help someone genuinely.\nTurn trust into your first breakthrough — and keep growing."
@@ -410,15 +878,29 @@ func _build_start_overlay() -> void:
 	v.add_child(continue_btn)
 
 	var btn1 := Button.new()
-	btn1.text = "Start Level 1: The First Breakthrough"
-	btn1.custom_minimum_size = Vector2(0, 44)
+	btn1.text = "▶  PLAY — Level 1: The First Breakthrough"
+	btn1.custom_minimum_size = Vector2(0, 50)
+	btn1.add_theme_font_size_override("font_size", 17)
+	var play_style := StyleBoxFlat.new()
+	play_style.bg_color = Color(0.85, 0.62, 0.16)
+	play_style.set_corner_radius_all(10)
+	play_style.border_color = Color(1.0, 0.85, 0.4)
+	play_style.set_border_width_all(2)
+	btn1.add_theme_stylebox_override("normal", play_style)
+	var play_hover := play_style.duplicate() as StyleBoxFlat
+	play_hover.bg_color = Color(0.95, 0.7, 0.2)
+	btn1.add_theme_stylebox_override("hover", play_hover)
+	btn1.add_theme_stylebox_override("pressed", play_hover)
+	btn1.add_theme_color_override("font_color", Color(0.1, 0.08, 0.03))
 	btn1.pressed.connect(func():
 		AudioManager.play("select")
 		_set_gameplay_hud_visible(true)
 		start_overlay.visible = false
 		GameState.ui_blocking = false
 		GameState.start_run()
-		start_level_requested.emit(1)
+		# Real button starts go through the voiced intro cinematic; programmatic
+		# start_level_requested(1) calls (tests/dev) skip straight into gameplay.
+		play_intro_requested.emit()
 	)
 	v.add_child(btn1)
 
@@ -463,6 +945,12 @@ func _build_start_overlay() -> void:
 	)
 	util_row.add_child(settings_btn)
 
+	var customize_btn := Button.new()
+	customize_btn.text = "Customize"
+	customize_btn.custom_minimum_size = Vector2(140, 36)
+	customize_btn.pressed.connect(func(): open_customize("start"))
+	util_row.add_child(customize_btn)
+
 	var credits_btn := Button.new()
 	credits_btn.text = "Credits"
 	credits_btn.custom_minimum_size = Vector2(140, 36)
@@ -473,8 +961,15 @@ func _build_start_overlay() -> void:
 	)
 	util_row.add_child(credits_btn)
 
+	var footer := Label.new()
+	footer.text = "ONE MORE DAY  ·  v1.0  ·  by Yashwanth Talari"
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_font_size_override("font_size", 11)
+	footer.add_theme_color_override("font_color", Color(0.5, 0.56, 0.66))
+	v.add_child(footer)
+
 	var controls := Label.new()
-	controls.text = "Click screen to look · WASD Move · Shift Sprint · E Interact · Q Door · J Journal · Esc Pause"
+	controls.text = "Click screen to look · WASD Move · Shift Sprint · E Interact · Q Door · J Journal · M Map · Esc Pause"
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls.add_theme_font_size_override("font_size", 12)
@@ -501,6 +996,8 @@ func _build_pause_overlay() -> void:
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 
+	v.add_child(_brand_texture_rect("res://assets/title_art.png", Vector2(210, 118)))
+
 	var lbl := Label.new()
 	lbl.text = "PAUSED"
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -511,6 +1008,11 @@ func _build_pause_overlay() -> void:
 	resume_btn.text = "Resume"
 	resume_btn.pressed.connect(toggle_pause)
 	v.add_child(resume_btn)
+
+	var customize_btn := Button.new()
+	customize_btn.text = "Customize Character"
+	customize_btn.pressed.connect(func(): open_customize("pause"))
+	v.add_child(customize_btn)
 
 	var settings_btn := Button.new()
 	settings_btn.text = "Settings (Audio / Display)"
@@ -662,6 +1164,8 @@ func _build_credits_overlay() -> void:
 	v.add_theme_constant_override("separation", 12)
 	card.add_child(v)
 
+	v.add_child(_brand_texture_rect("res://assets/title_art.png", Vector2(420, 236)))
+
 	var hdr := Label.new()
 	hdr.text = "CREDITS & LICENSES"
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -717,6 +1221,62 @@ func _build_journal_overlay() -> void:
 	hdr.add_theme_font_size_override("font_size", 22)
 	hdr.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
 	v.add_child(hdr)
+
+	# Visual growth strip: level badge + animated stat bars + trust stars.
+	# (The text journal below stays for detail — growth reads at a glance up here.)
+	var growth_panel := PanelContainer.new()
+	growth_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.12, 0.95), Color(0.4, 0.62, 0.85, 0.5), 10, 14, 10))
+	v.add_child(growth_panel)
+	var growth_row := HBoxContainer.new()
+	growth_row.add_theme_constant_override("separation", 18)
+	growth_panel.add_child(growth_row)
+
+	_growth_level_lbl = Label.new()
+	_growth_level_lbl.add_theme_font_size_override("font_size", 20)
+	_growth_level_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
+	_growth_level_lbl.text = "Lv 1"
+	_growth_level_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	growth_row.add_child(_growth_level_lbl)
+
+	var bars_v := VBoxContainer.new()
+	bars_v.add_theme_constant_override("separation", 3)
+	growth_row.add_child(bars_v)
+	var growth_defs: Array = [
+		["technical_skill", "Tech", Color(0.45, 0.78, 1.0)],
+		["business_skill", "Biz", Color(0.55, 0.95, 0.68)],
+		["communication", "Comm", Color(0.98, 0.82, 0.42)],
+		["confidence", "Conf", Color(0.85, 0.65, 1.0)],
+		["discipline", "Disc", Color(0.45, 0.95, 0.85)],
+		["health", "Health", Color(0.96, 0.48, 0.48)],
+	]
+	for gd in growth_defs:
+		var brow := HBoxContainer.new()
+		brow.add_theme_constant_override("separation", 8)
+		bars_v.add_child(brow)
+		var gnm := Label.new()
+		gnm.text = str(gd[1])
+		gnm.custom_minimum_size = Vector2(52, 0)
+		gnm.add_theme_font_size_override("font_size", 12)
+		brow.add_child(gnm)
+		var gbar := ProgressBar.new()
+		gbar.custom_minimum_size = Vector2(150, 12)
+		gbar.max_value = 20.0
+		gbar.value = 0.0
+		gbar.show_percentage = false
+		var gbg := StyleBoxFlat.new()
+		gbg.bg_color = Color(0.12, 0.15, 0.22, 0.95)
+		gbg.set_corner_radius_all(5)
+		gbar.add_theme_stylebox_override("background", gbg)
+		var gfill := StyleBoxFlat.new()
+		gfill.bg_color = gd[2]
+		gfill.set_corner_radius_all(5)
+		gbar.add_theme_stylebox_override("fill", gfill)
+		brow.add_child(gbar)
+		_growth_bars[str(gd[0])] = gbar
+
+	_growth_trust_box = VBoxContainer.new()
+	_growth_trust_box.add_theme_constant_override("separation", 2)
+	growth_row.add_child(_growth_trust_box)
 
 	journal_body = RichTextLabel.new()
 	journal_body.bbcode_enabled = true
@@ -870,7 +1430,32 @@ func toggle_journal() -> void:
 	else:
 		AudioManager.play("close")
 
+## Syncs the visual growth strip: level badge, animated stat bars (tweened so growth
+## feels earned), and per-NPC trust stars. Called every time the journal opens.
+func _refresh_growth_visuals() -> void:
+	if _growth_level_lbl:
+		_growth_level_lbl.text = "Lv %d" % GameState.player_level
+	for sk in _growth_bars.keys():
+		var bar := _growth_bars[sk] as ProgressBar
+		if bar:
+			var target := float(int(GameState.stats.get(sk, 0)))
+			var tw := create_tween()
+			tw.tween_property(bar, "value", target, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if _growth_trust_box:
+		for c in _growth_trust_box.get_children():
+			c.queue_free()
+		var people := [["Sam", "sam"], ["Maya", "maya"], ["Alex", "alex"], ["Leo", "leo"], ["Priya", "priya"]]
+		for entry in people:
+			var tval := clampi(int(GameState.get_memory(str(entry[1]), "trust", 0)), 0, 3)
+			var stars := "★★★".substr(0, tval) + "☆☆☆".substr(0, 3 - tval)
+			var row := Label.new()
+			row.text = "%s  %s  %d/3" % [str(entry[0]), stars, tval]
+			row.add_theme_font_size_override("font_size", 13)
+			row.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42) if tval >= 2 else Color(0.75, 0.78, 0.85))
+			_growth_trust_box.add_child(row)
+
 func _populate_journal() -> void:
+	_refresh_growth_visuals()
 	var s_stats: Dictionary = GameState.stats
 	var done: Callable = func(b: bool) -> String: return "[color=#7ef29a][x][/color]" if b else "[color=#9aa5b8][ ][/color]"
 	var txt: String = "[b]Day %d  |  %s  |  Level %d (XP %d/%d)[/b]  |  Money: [color=#ffd166]$%d[/color]  |  Rep: [color=#7ec8ff]%d[/color]\n" % [GameState.day, GameState.get_stage_name(), GameState.player_level, GameState.xp, GameState.xp_for_next_level(), GameState.money, GameState.reputation]
@@ -896,6 +1481,10 @@ func _populate_journal() -> void:
 		txt += "%s Mentor Leo\n" % done.call(bool(f2.get("mentored_leo", false)))
 		txt += "%s Land Priya retainer\n" % done.call(bool(f2.get("landed_retainer", false)))
 		txt += "%s Visit Apex Tower Rooftop Panorama\n\n" % done.call(bool(f2.get("rooftop_panorama", false)))
+
+	var trek_summits := int(GameState.get_memory("trek", "summits", 0))
+	txt += "[b]Mountain Trekking[/b]\n"
+	txt += "%s Reach the summit & plant your flag (Summits: %d)\n\n" % [done.call(trek_summits > 0), trek_summits]
 
 	txt += "[b]City & Enterprise Missions[/b]\n"
 	for tid in ["task_apex_prototype", "task_market_research", "task_executive_pitch"]:

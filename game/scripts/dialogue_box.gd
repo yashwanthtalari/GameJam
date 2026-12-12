@@ -16,7 +16,7 @@ var _choice_ids: Array[String] = []
 var _choice_labels: Array[String] = []
 var _choice_counter := 0
 
-const CANCEL_OR_NAV_CHOICES := ["cancel", "close", "later", "wait", "no", "done", "explore", "decline", "stay", "pass", "skip", "elev", "market", "open"]
+const CANCEL_OR_NAV_CHOICES := ["cancel", "close", "later", "wait", "no", "done", "explore", "decline", "stay", "pass", "skip", "elev", "market", "open", "trek", "descend"]
 const SELF_MINIGAME_CHOICES := ["web", "biz", "bakery", "portfolio", "build", "gig_a", "gig_b", "specialty", "standard", "understand", "build_offer", "start", "matrix", "pitch", "audit", "drill", "sprint"]
 var _typing := false
 var _type_chars := 0.0
@@ -168,6 +168,8 @@ func _render_page() -> void:
 
 	_body_label.text = text_str
 	_total_chars = _body_label.get_total_character_count()
+	# The NPC speaks this page aloud in their own voice (silent no-op in headless tests).
+	AudioManager.speak_line(_speaker_label.text, _plain_text(text_str))
 	if DisplayServer.get_name().to_lower().contains("headless"):
 		_typing = false
 		_body_label.visible_characters = -1
@@ -223,7 +225,8 @@ func _process(delta: float) -> void:
 		_finish_typing()
 	elif cur_int > prev_int:
 		_body_label.visible_characters = cur_int
-		if cur_int % 4 == 0:
+		# Typewriter blips only when no real voice is speaking (avoid talking over TTS).
+		if cur_int % 4 == 0 and not AudioManager.has_voice():
 			AudioManager.play("type", -20.0, randf_range(0.92, 1.08))
 
 func _finish_typing() -> void:
@@ -285,9 +288,24 @@ func _pick_among_us_task(choice_id: String, speaker_txt: String) -> String:
 	var cycle := ["fix_wiring", "card_swipe", "calibrate_distributor", "unlock_manifolds"]
 	return cycle[_choice_counter % cycle.size()]
 
+## Strips BBCode tags so the spoken line never reads markup like "[color=...]".
+func _plain_text(s: String) -> String:
+	var out := ""
+	var in_tag := false
+	for i in s.length():
+		var ch := s[i]
+		if ch == "[":
+			in_tag = true
+		elif ch == "]":
+			in_tag = false
+		elif not in_tag:
+			out += ch
+	return out
+
 func close() -> void:
 	if not _is_open:
 		return
+	AudioManager.stop_speaking()
 	_is_open = false
 	_typing = false
 	visible = false

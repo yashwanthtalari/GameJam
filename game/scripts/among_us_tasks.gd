@@ -166,6 +166,8 @@ func start_task(config: Dictionary) -> void:
 	visible = true
 	GameState.ui_blocking = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Quick "let's do this" wave as the micro-task pops up.
+	GameState.request_player_emote("Wave")
 	AudioManager.play("open")
 	_clear_arena()
 
@@ -185,6 +187,8 @@ func _complete_task() -> void:
 	if _completing or not _active:
 		return
 	_completing = true
+	# Fist-pump the instant the task clicks into place.
+	GameState.request_player_emote("Victory")
 	AudioManager.play("skill_up", -4.0, 1.12)
 	_status_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.68))
 	_status_lbl.text = "TASK COMPLETED! (+5 XP)"

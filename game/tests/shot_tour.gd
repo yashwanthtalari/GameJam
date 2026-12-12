@@ -61,8 +61,20 @@ func _place(pos: Vector3, target: Vector3) -> void:
 	for i in 45:
 		await physics_frame
 
+func _find_named(node_name: String) -> Node:
+	var n := _level().get_node_or_null(node_name)
+	if n:
+		return n
+	var interior: Node3D = main.get_node_or_null("InteriorContainer")
+	if interior:
+		for c in interior.get_children():
+			var f := c.get_node_or_null(node_name)
+			if f:
+				return f
+	return null
+
 func _open(node_name: String) -> void:
-	_level().get_node(node_name).interact()
+	_find_named(node_name).interact()
 	await _settle(12)
 	if _dlg().is_open():
 		_dlg().modulate.a = 1.0
@@ -167,6 +179,14 @@ func _run() -> void:
 
 	await _shot_overview("14b_l1_park", Vector3(23.2, 6.4, 13.8), Vector3(25.5, 0.5, 20.6), 46.0)
 
+	# Rune Stone hero shot (reference framing: low, face-on, fountain foreground).
+	_place(Vector3(24.6, 1.0, 19.4), Vector3(23.8, 2.2, 24.4))
+	await _shot("31_rune_stone")
+	await _open("RuneStone")
+	await _shot("31b_rune_kneel")
+	_dlg().close()
+	await _settle(2)
+
 	_place(Vector3(18.6, 1.0, -1.2), Vector3(22.5, 1.0, -7.0))
 	await _shot("15_cafe")
 	await _open("Barista")
@@ -191,9 +211,49 @@ func _run() -> void:
 	await _shot("19_pause")
 	_hud().toggle_pause()
 
+	# --- Full town map (M) + visual growth panel ---
+	_hud().toggle_map()
+	await _settle(6)
+	await _shot("26_town_map")
+	_hud().toggle_map()
+	await _settle(3)
+	_hud().toggle_journal()
+	await _settle(10)
+	await _shot("27_growth_panel")
+	_hud().toggle_journal()
+	await _settle(3)
+
+	# --- Mountain Trekking (2D pixel hanging climb) ---
+	_place(Vector3(25.5, 1.0, 16.0), Vector3(24.2, 0.8, 18.2))
+	await _shot("19b_trailhead")
+	await _open("Trailhead")
+	await _shot("19c_trailhead_dialogue")
+	await _choose("trek")
+	await _settle(10)
+	await _shot("19d_mountain_base")
+	var trek: Node = _hud().trek_minigame
+	if trek and trek.is_active():
+		for gi in 3:
+			trek._try_grip()
+			await _settle(18)
+		await _shot("19e_mountain_trail")
+		trek._hang_idx = trek._holds.size() - 2
+		trek._pos = trek._holds[trek._hang_idx]
+		trek._try_grip()
+		await _settle(14)
+		await _shot("19g_summit")
+		if trek.is_active():
+			trek._finish_trek()
+			await _settle(6)
+	await _shot("19h_summit_claimed")
+
 	# --- Level 2 ---
 	main._on_start_level_requested(2)
-	await _settle(8)
+	await _settle(20)
+	await _shot("29_level2_card")
+	# Wait out the branded intertitle (~2.4s) before gameplay shots.
+	for i in 170:
+		await process_frame
 	await _shot("20_l2_loft_spawn")
 	await _open("Laptop")
 	await _shot("20b_l2_laptop_four_choices")

@@ -201,6 +201,8 @@ func start_challenge(config: Dictionary) -> void:
 	visible = true
 	GameState.ui_blocking = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Ready stance — a quick hop as the challenge begins (visible behind the panel edges).
+	GameState.request_player_emote("Jump")
 	AudioManager.play("open")
 	_clear_arena()
 	if _hdr_icon:
@@ -658,6 +660,8 @@ func _complete_challenge(won: bool) -> void:
 		_score = 100 * _difficulty
 	var is_pb := GameState.record_minigame_result(_game_id, _score, acc)
 	var pb_info: Dictionary = GameState.minigame_bests.get(_game_id, {})
+	# Body language for the result: triumph on a win, a frustrated punch on a miss.
+	GameState.request_player_emote("Victory" if won else "Punch")
 	if won:
 		AudioManager.play("skill_up")
 	else:

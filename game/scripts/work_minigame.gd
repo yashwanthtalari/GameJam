@@ -176,6 +176,8 @@ func start_minigame(config: Dictionary) -> void:
 	visible = true
 	GameState.ui_blocking = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Character digs in — a quick focus emote as the work begins.
+	GameState.request_player_emote("PickUp")
 	AudioManager.play("open")
 	_rebuild_pips([])
 	_setup_round()
@@ -268,6 +270,7 @@ func hit() -> void:
 		_round_results.append(2)
 		_feedback_lbl.add_theme_color_override("font_color", Color(0.45, 0.95, 0.68))
 		_feedback_lbl.text = "PERFECT! Clean alignment!"
+		GameState.request_player_emote("Jump")
 		AudioManager.play("skill_up", -4.0, 1.0 + float(_round) * 0.08)
 	elif dist <= _target_half * 1.9:
 		_total_score += 1
@@ -279,6 +282,7 @@ func hit() -> void:
 		_round_results.append(0)
 		_feedback_lbl.add_theme_color_override("font_color", Color(0.96, 0.48, 0.48))
 		_feedback_lbl.text = "A bit off-center — pushed through anyway!"
+		GameState.request_player_emote("Punch")
 		AudioManager.play("error")
 
 	_rebuild_pips(_round_results)
@@ -300,6 +304,8 @@ func _finish_minigame() -> void:
 	_active = false
 	visible = false
 	GameState.ui_blocking = false
+	# Celebrate (or grumble) the moment the result lands.
+	GameState.request_player_emote("Victory" if _total_score > 0 else "Punch")
 	var cb := _on_complete
 	var p_hits := _perfect_hits
 	var score := _total_score

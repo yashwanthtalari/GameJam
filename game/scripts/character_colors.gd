@@ -61,6 +61,19 @@ static func apply(model_root: Node, model_file: String, outfit_tint: Color = Col
 		return
 	_apply(model_root, pal, outfit_tint)
 
+## Player customization: apply the built-in palette with per-slot overrides and an
+## optional extra shirt/pants tint (downtown outfit). Overrides use hex strings or
+## Color values, e.g. {"Shirt": "#e74c3c", "Hair": "#222222"}.
+static func apply_custom(model_root: Node, model_file: String, overrides: Dictionary, shirt_tint: Color = Color.WHITE) -> void:
+	var pal: Dictionary = (PALETTES.get(String(model_file.get_basename()), {}) as Dictionary).duplicate()
+	if pal.is_empty():
+		push_warning("No colour palette for character model: " + model_file)
+		return
+	for slot in overrides.keys():
+		var v = overrides[slot]
+		pal[slot] = Color(str(v)) if v is String else v
+	_apply(model_root, pal, shirt_tint)
+
 static func _apply(node: Node, pal: Dictionary, tint: Color) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D

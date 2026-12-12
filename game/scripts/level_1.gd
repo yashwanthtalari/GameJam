@@ -33,6 +33,8 @@ func _house(model: String, x: float, z: float, rot_y: float = 0.0, scl: float = 
 
 func _streetlight(x: float, z: float, rot_y: float, model: String = "light-curved") -> void:
 	place("roads/" + model + ".glb", Vector3(x, 0.0, z), rot_y, 6.5, false, {}, {}, Vector3.ZERO, false)
+	# Solid pole shaft so the player and pedestrians collide instead of phasing through.
+	add_collider(Vector3(x, 1.8, z), Vector3(0.35, 3.6, 0.35), 1)
 
 
 func _tree(x: float, z: float, large: bool = true, scl: float = 6.0) -> void:
@@ -180,7 +182,7 @@ func _build_apartment() -> void:
 	for i in 3:
 		place("interiors/kitchenBar.glb", Vector3(kx, 0.05, z0 + 2.35 + float(i) * 0.9), -90.0, S, false, {"metal": Color(0.86, 0.86, 0.84), "woodDark": Color(0.62, 0.44, 0.3)}, {}, Vector3.ZERO)
 	place("interiors/kitchenBarEnd.glb", Vector3(kx, 0.05, z0 + 5.05), -90.0, S)
-	add_collider(Vector3(kx + 0.22, 0.45, z0 + 3.6), Vector3(0.46, 0.9, 2.95), INTERIOR_LAYER)
+	add_collider(Vector3(kx + 0.25, 0.45, z0 + 3.85), Vector3(0.6, 0.9, 3.7), INTERIOR_LAYER)
 	var top := 0.05 + 0.42 * S
 	place("props/books.glb", Vector3(kx + 0.18, top, z0 + 2.75), -90.0, 1.4)
 	place("props/plantSmall1.glb", Vector3(kx + 0.14, top, z0 + 3.45), 0.0, 1.6)
@@ -188,9 +190,10 @@ func _build_apartment() -> void:
 	# --- Bed in the south-west corner, pillow toward the open side
 	var bed := place("furniture/bedSingle.glb", Vector3(x0 + 0.05, 0.05, z1 - 0.15), 0.0, S, true, {"wood": dark_wood, "carpet": Color(0.36, 0.66, 0.7), "carpetWhite": Color(0.97, 0.96, 0.92)})
 	bed.name = "BedModel"
-	place("furniture/sideTable.glb", Vector3(x0 + 0.03, 0.05, z1 - 3.2), -90.0, 2.0, true, wood)
-	add_lamp(Vector3(x0 + 0.22, 0.05 + 0.76, z1 - 2.5), false, Color(1.0, 0.82, 0.55), 1.2)
-	place("props/books.glb", Vector3(x0 + 0.3, 0.05 + 0.76, z1 - 3.0), 0.0, 1.2)
+	# Side table EAST of the bed (the west-wall spot was inside the kitchen run).
+	place("furniture/sideTable.glb", Vector3(x0 + 2.2, 0.05, z1 - 2.08), -90.0, 2.0, true, wood)
+	add_lamp(Vector3(x0 + 2.4, 0.05 + 0.76, z1 - 1.6), false, Color(1.0, 0.82, 0.55), 1.2)
+	place("props/books.glb", Vector3(x0 + 2.35, 0.05 + 0.76, z1 - 1.85), 0.0, 1.2)
 
 	# --- Soft corner: rug, armchair, moving boxes, floor lamp
 	place("interiors/rugRectangle.glb", Vector3(x0 + 2.6, 0.06, z0 + 4.3), 90.0, 1.9, false, {"carpet": Color(0.93, 0.78, 0.5), "carpetDarker": Color(0.8, 0.6, 0.38)})
@@ -204,7 +207,7 @@ func _build_apartment() -> void:
 	# --- Bookcases on the east wall
 	place("interiors/BookCaseBooks.glb", Vector3(x1 - 0.52, 0.05, z0 + 4.75), -90.0, 1.15, true, {"Wood.005": Color(0.56, 0.37, 0.24), "DarkWood.003": dark_wood, "Sofa": Color(0.72, 0.25, 0.25), "Cover2": Color(0.24, 0.48, 0.72), "Cover3": Color(0.84, 0.64, 0.24), "Cover4": Color(0.28, 0.58, 0.42), "Pages": Color(0.95, 0.92, 0.84)})
 	place("furniture/bookcaseClosed.glb", Vector3(x1 - 0.35, 0.05, z0 + 3.8), 90.0, 2.2, true, wood)
-	place("props/plantSmall2.glb", Vector3(x1 - 0.65, 0.05 + 1.94, z0 + 3.9), 0.0, 1.8)
+	place("props/plantSmall2.glb", Vector3(x1 - 0.4, 0.05 + 1.94, z0 + 3.8), 0.0, 1.8)
 	add_food("mug", Vector3(kx + 0.14, top, z0 + 4.05), 35.0, 0.8)
 	add_food("plate", Vector3(kx + 0.16, top, z0 + 4.55), 0.0, 0.75)
 	add_food("croissant", Vector3(kx + 0.16, top + 0.03, z0 + 4.55), 25.0, 0.55)
@@ -230,6 +233,19 @@ func _build_apartment() -> void:
 	add_curtains(Vector3(x1 - 0.45, 1.45, z1 - 1.2), -90.0, curtain, 2.1, 1.4)
 
 	place("interiors/rugDoormat.glb", Vector3(x0 + 3.6 - 0.56, 0.06, z0 + 0.72), 0.0, 2.6, false, {"wood": Color(0.55, 0.42, 0.3)})
+
+	# --- Reactive story board: goal whiteboard + certificate + summit photo
+	var sb := Node3D.new()
+	sb.name = "StoryBoard"
+	sb.set_script(load("res://scripts/story_board.gd"))
+	sb.position = Vector3(x0 + 0.1, 1.95, z0 + 1.15)
+	sb.rotation_degrees = Vector3(0, 90, 0)
+	add_child(sb)
+
+	# --- Exercise corner by the bed: rolled mat + dumbbells (self-improvement arc)
+	spawn_prop_cylinder(Vector3(x0 + 1.7, 0.1, z1 - 1.7), 0.09, 1.5, Color(0.35, 0.62, 0.85), 0.9, 12)
+	spawn_prop_box(Vector3(x0 + 1.7, 0.06, z1 - 0.85), Vector3(0.55, 0.1, 0.16), Color(0.22, 0.22, 0.25), Vector3(0, 20, 0), 0.6)
+	spawn_prop_box(Vector3(x0 + 1.7, 0.06, z1 - 0.6), Vector3(0.55, 0.1, 0.16), Color(0.22, 0.22, 0.25), Vector3(0, -12, 0), 0.6)
 	spawn_sign("HOME", Vector3(x1 - 2.45, 2.5, z0 + 0.07), 0.0, Color(0.65, 0.88, 1.0))
 
 	# Room fill light so the interior reads warm even when the sun is behind the back wall
@@ -321,6 +337,13 @@ func _build_park() -> void:
 	_bench(23.6, 20.0, 90.0)
 	_bench(27.4, 20.0, -90.0)
 	_planter(25.5, 20.0)
+	# The Rune Stone: glowing granite monument behind the fountain (park backdrop).
+	var rune := spawn_interactable("res://scripts/rune_stone.gd", "RuneStone", Vector3(23.8, 0.05, 24.4), Vector3(3.0, 2.4, 3.0), 3.1)
+	rune.rotation_degrees = Vector3(0, 180, 0)
+	spawn_prop_box(Vector3(23.8, 0.03, 23.4), Vector3(2.2, 0.06, 0.9), Color(0.55, 0.52, 0.48), Vector3.ZERO, 0.95)
+	# Mountain Trekking trailhead signpost at the north path junction.
+	spawn_interactable("res://scripts/mountain_station.gd", "Trailhead", Vector3(24.2, 0.55, 18.2), Vector3(2.2, 2.0, 2.2), 1.8)
+	spawn_sign("TRAILHEAD", Vector3(24.2, 2.3, 18.2), -30.0, Color(0.98, 0.85, 0.5))
 	spawn_prop_cylinder(Vector3(25.5, 0.12, 22.6), 1.2, 0.24, Color(0.5, 0.75, 0.85), 0.2, 20)
 	spawn_prop_cylinder(Vector3(25.5, 0.16, 22.6), 0.95, 0.1, Color(0.62, 0.85, 0.95), 0.05, 20)
 
@@ -385,7 +408,7 @@ func _spawn_ambient_pedestrians() -> void:
 		{"model":"Casual_Female.glb", "pts":[Vector3(21.5,0,19.0), Vector3(30.0,0,19.0)], "tint":Color(0.9, 1.0, 0.95)},
 	]
 	for d in defs:
-		var n := Node3D.new()
+		var n := CharacterBody3D.new()
 		n.set_script(ped_script)
 		n.set("model_file", d["model"])
 		var pts: Array[Vector3] = []

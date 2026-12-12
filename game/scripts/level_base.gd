@@ -355,14 +355,27 @@ static func ground_texture(base: Color) -> ImageTexture:
 	var key := base.to_html()
 	if _grass_textures.has(key):
 		return _grass_textures[key]
-	var size := 192
+	# 512² painterly grass: soft large-scale patches + fine blade speckle + sparse
+	# dirt flecks. Tileable by construction (all features are periodic/wrapped).
+	var size := 512
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42019
+	var dirt := base.darkened(0.35).lerp(Color(0.45, 0.38, 0.28, 1.0), 0.4)
 	for y in size:
 		for x in size:
-			var n := sin(x * 0.14) * cos(y * 0.14) * 0.04 + rng.randf_range(-0.035, 0.035)
-			img.set_pixel(x, y, Color(clampf(base.r + n, 0.0, 1.0), clampf(base.g + n * 1.1, 0.0, 1.0), clampf(base.b + n * 0.8, 0.0, 1.0)))
+			var patch := sin(x * 0.045 + sin(y * 0.03) * 2.0) * cos(y * 0.04 + sin(x * 0.025) * 1.7)
+			var blade := rng.randf_range(-0.055, 0.055)
+			var fleck := rng.randf() < 0.004
+			var r := base.r + patch * 0.03 + blade
+			var g := base.g + patch * 0.045 + blade * 1.15
+			var b := base.b + patch * 0.02 + blade * 0.8
+			if fleck:
+				var dc := dirt.lerp(base, rng.randf_range(0.25, 0.6))
+				r = dc.r
+				g = dc.g
+				b = dc.b
+			img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0)))
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
 	_grass_textures[key] = tex
@@ -372,15 +385,32 @@ static func paving_texture(base: Color) -> ImageTexture:
 	var key := base.to_html()
 	if _paving_textures.has(key):
 		return _paving_textures[key]
-	var size := 128
-	var tile := 32
+	# 512² concrete pavers: beveled tile edges (light top-left / dark bottom-right),
+	# recessed grout seams, per-tile tint variation, and fine aggregate speckle.
+	var size := 512
+	var tile := 128
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 88421
+	# Stable per-tile tint so slabs differ subtly like real paving.
+	var tile_tints: Dictionary = {}
+	for ty in size / tile:
+		for tx in size / tile:
+			tile_tints[Vector2i(tx, ty)] = rng.randf_range(0.92, 1.06)
 	for y in size:
 		for x in size:
-			var seam := (x % tile) < 2 or (y % tile) < 2
-			var shade := 0.84 if seam else (1.0 + rng.randf_range(-0.03, 0.03))
+			var lx := x % tile
+			var ly := y % tile
+			var edge := 3
+			var shade := float(tile_tints.get(Vector2i(x / tile, y / tile), 1.0))
+			# Soft inner shadow near seams + bevel highlight just inside the edge.
+			if lx < edge or ly < edge or lx >= tile - edge or ly >= tile - edge:
+				shade *= 0.72
+			elif lx == edge or ly == edge:
+				shade *= 1.12
+			elif lx == tile - edge - 1 or ly == tile - edge - 1:
+				shade *= 0.9
+			shade += rng.randf_range(-0.025, 0.025)
 			img.set_pixel(x, y, Color(clampf(base.r * shade, 0.0, 1.0), clampf(base.g * shade, 0.0, 1.0), clampf(base.b * shade, 0.0, 1.0)))
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
@@ -391,8 +421,10 @@ static func paving_texture(base: Color) -> ImageTexture:
 static func wood_floor_texture(base: Color) -> ImageTexture:
 	if _wood_floor_texture != null:
 		return _wood_floor_texture
-	var size := 256
-	var plank_h := 32
+	# 512² planks: long grain streaks, per-plank tone shifts, staggered butt joints,
+	# dark seams, and a few soft knots — painterly but still clean/cartoonish.
+	var size := 512
+	var plank_h := 64
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20260411
@@ -400,16 +432,33 @@ static func wood_floor_texture(base: Color) -> ImageTexture:
 	var row_shade: Array[float] = []
 	var seam_x: Array[int] = []
 	for r in rows:
-		row_shade.append(rng.randf_range(-0.07, 0.07))
-		seam_x.append(int((r % 2) * 64 + rng.randf_range(-20.0, 20.0)))
+		row_shade.append(rng.randf_range(-0.08, 0.08))
+		seam_x.append(int((r % 2) * 128 + rng.randf_range(-40.0, 40.0)))
+	# Knot centers (kept inside planks, sparse so floors read clean, not busy).
+	var knots: Array[Vector2] = []
+	for k in 7:
+		knots.append(Vector2(rng.randf_range(30.0, size - 30.0), rng.randf_range(18.0, size - 18.0)))
 	for y in size:
 		var row := y / plank_h
+		var ly := y % plank_h
 		for x in size:
 			var shade: float = 1.0 + row_shade[row]
-			shade += sin(x * 0.11 + row * 37.0 + sin(y * 0.9 + row * 3.1) * 1.7) * 0.035
-			if (y % plank_h) < 2 or ((x + seam_x[row]) % 128) < 2:
-				shade *= 0.6
-			img.set_pixel(x, y, Color(base.r * shade, base.g * shade, base.b * shade))
+			# Long grain: slow wave along x, finer ripple across y.
+			shade += sin(x * 0.045 + row * 7.0 + sin(y * 0.22) * 0.9) * 0.045
+			shade += sin(y * 0.9 + row * 3.1) * 0.02
+			# Butt joints + plank seams darken.
+			var joint := seam_x[row] % size
+			var jdx := mini(absi(x - joint), size - absi(x - joint))
+			if ly < 3 or ly >= plank_h - 2 or jdx < 2:
+				shade *= 0.62
+			elif ly == 3:
+				shade *= 1.08
+			# Knots: concentric soft rings.
+			for kp in knots:
+				var kd := Vector2(x, y).distance_to(kp)
+				if kd < 14.0:
+					shade *= 0.82 + kd * 0.012
+			img.set_pixel(x, y, Color(clampf(base.r * shade, 0.0, 1.0), clampf(base.g * shade, 0.0, 1.0), clampf(base.b * shade, 0.0, 1.0)))
 	img.generate_mipmaps()
 	_wood_floor_texture = ImageTexture.create_from_image(img)
 	return _wood_floor_texture

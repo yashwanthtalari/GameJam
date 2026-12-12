@@ -1,3 +1,9 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Piper neural voice binaries/models (~400 MB) — fetch via assets/voice/download_voices.ps1
+/assets/voice/models/*.onnx
+/assets/voice/models/*.onnx.json
+/assets/voice/tools/piper/
+/assets/voice/tools/piper_windows_amd64.zip

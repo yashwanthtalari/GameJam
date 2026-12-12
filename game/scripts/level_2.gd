@@ -34,6 +34,8 @@ func _building(model: String, x: float, z: float, rot_y: float = 0.0, scl: float
 
 func _streetlight(x: float, z: float, rot_y: float) -> void:
 	place("roads/light-square-double.glb", Vector3(x, 0.0, z), rot_y, 7.0, false, {}, {}, Vector3.ZERO, false)
+	# Solid pole shaft so the player and pedestrians collide instead of phasing through.
+	add_collider(Vector3(x, 1.8, z), Vector3(0.35, 3.6, 0.35), 1)
 
 
 func _tree(x: float, z: float, large: bool = true, scl: float = 6.0) -> void:
@@ -80,8 +82,11 @@ func _build_downtown_streets() -> void:
 	spawn_sidewalk(Vector3(21.5, 0.0, 10.0), Vector2(5.2, 10.0), Color(0.68, 0.7, 0.74))
 
 	place("roads/traffic-light.glb", Vector3(2.6, 0.0, 3.5), 180.0, 6.0, false, {}, {}, Vector3.ZERO, false)
+	add_collider(Vector3(2.6, 1.8, 3.5), Vector3(0.4, 3.6, 0.4), 1)
 	place("roads/traffic-light.glb", Vector3(9.4, 0.0, -3.5), 0.0, 6.0, false, {}, {}, Vector3.ZERO, false)
+	add_collider(Vector3(9.4, 1.8, -3.5), Vector3(0.4, 3.6, 0.4), 1)
 	place("roads/traffic-light.glb", Vector3(21.4, 0.0, 3.5), 180.0, 6.0, false, {}, {}, Vector3.ZERO, false)
+	add_collider(Vector3(21.4, 1.8, 3.5), Vector3(0.4, 3.6, 0.4), 1)
 	place("roads/road-sign-stop.glb", Vector3(-3.4, 0.0, 3.5), 180.0, 5.0, false, {}, {}, Vector3.ZERO, false)
 
 	for x in [-27.0, -15.0, -3.0, 15.0, 27.0]:
@@ -157,14 +162,14 @@ func _build_loft() -> void:
 	place("props/computerMouse.glb", Vector3(x0 + 0.72, desk_y, z0 + 2.1), -90.0, 1.4)
 	place("props/laptop.glb", Vector3(x0 + 2.1, desk_y, z0 + 0.28), 180.0, 0.75, false, {"metalDark": Color(0.12, 0.13, 0.16)})
 	place("props/books.glb", Vector3(x0 + 1.2, desk_y, z0 + 0.3), 180.0, 1.5, false, {"carpetDarker": Color(0.85, 0.5, 0.3)})
-	add_lamp(Vector3(x0 + 2.5, desk_y, z0 + 0.3), false, Color(1.0, 0.78, 0.5), 1.0)
+	add_lamp(Vector3(x0 + 2.0, desk_y, z0 + 0.7), false, Color(1.0, 0.78, 0.5), 1.0)
 	place("props/plantSmall2.glb", Vector3(x0 + 0.3, desk_y, z0 + 0.75), 0.0, 1.5)
 	place("props/trashcan.glb", Vector3(x0 + 0.4, 0.05, z0 + 2.55), 0.0, 2.4)
 
 	# --- Double bed on the right, against a honeycomb feature wall
 	place("furniture/bedDouble.glb", Vector3(x1 - 1.35, 0.05, z0 + 5.6), 0.0, S, true, {"wood": dark_wood, "carpet": Color(0.34, 0.64, 0.7), "carpetWhite": Color(0.97, 0.96, 0.92)})
 	place("furniture/sideTable.glb", Vector3(x1 - 0.85, 0.05, z0 + 2.6), 90.0, 2.0, true, wood)
-	add_lamp(Vector3(x1 - 0.9, 0.05 + 0.76, z0 + 2.4), false, Color(1.0, 0.72, 0.45), 1.3)
+	add_lamp(Vector3(x1 - 1.05, 0.05 + 0.76, z0 + 2.1), false, Color(1.0, 0.72, 0.45), 1.3)
 	add_hex_wall(Vector3(x1 - 0.65, 1.8, z0 + 4.4), -90.0, 8, 6, [Color(1.0, 0.72, 0.4), Color(0.96, 0.55, 0.4), Color(0.98, 0.9, 0.75), Color(0.4, 0.72, 0.7)], 0.18)
 	place("props/televisionModern.glb", Vector3(x1 - 0.75, 1.15, z0 + 1.7), 90.0, S, false, {"metal": Color(0.14, 0.15, 0.18)})
 
@@ -204,6 +209,18 @@ func _build_loft() -> void:
 
 	place("interiors/rugDoormat.glb", Vector3(x0 + 3.6 - 0.56, 0.06, z0 + 0.72), 0.0, 2.6, false, {"wood": Color(0.5, 0.36, 0.26)})
 	spawn_sign("HOME", Vector3(x1 - 2.45, 2.5, z0 + 0.07), 0.0, Color(0.65, 0.88, 1.0))
+
+	# Reactive story board on the west wall (between shelves and frame).
+	var sb2 := Node3D.new()
+	sb2.name = "StoryBoard"
+	sb2.set_script(load("res://scripts/story_board.gd"))
+	sb2.position = Vector3(x0 + 0.1, 1.95, z0 + 3.1)
+	sb2.rotation_degrees = Vector3(0, 90, 0)
+	add_child(sb2)
+
+	# Exercise corner by the double bed.
+	spawn_prop_cylinder(Vector3(x1 - 2.4, 0.1, z0 + 4.1), 0.09, 1.5, Color(0.85, 0.45, 0.35), 0.9, 12)
+	spawn_prop_box(Vector3(x1 - 2.4, 0.06, z0 + 3.3), Vector3(0.55, 0.1, 0.16), Color(0.22, 0.22, 0.25), Vector3(0, 15, 0), 0.6)
 
 	spawn_warm_light(Vector3(x0 + 3.6, 2.7, z0 + 4.2), 0.6, 9.5, Color(1.0, 0.86, 0.7), true)
 
@@ -283,8 +300,8 @@ func _build_downtown_cafe() -> void:
 	place("furniture/tableRound.glb", Vector3(20.0, 0.55, -2.6), 0.0, 2.0, true, wood)
 	place("furniture/chair.glb", Vector3(19.3, 0.05, -2.1), 45.0, 2.2)
 	place("furniture/chair.glb", Vector3(20.7, 0.05, -2.1), -45.0, 2.2)
-	add_food("cup-coffee", Vector3(20.0, 0.91, -2.6), 15.0, 0.85)
-	add_food("croissant", Vector3(20.22, 0.91, -2.48), -30.0, 0.5)
+	add_food("cup-coffee", Vector3(20.55, 0.74, -3.35), 15.0, 0.85)
+	add_food("croissant", Vector3(20.85, 0.74, -3.6), -30.0, 0.5)
 	add_food("cake", Vector3(21.75, 0.93, -4.92), 0.0, 0.42)
 	add_food("cup-saucer", Vector3(22.65, 0.93, -4.92), 180.0, 0.85)
 	place("furniture/stoolBarSquare.glb", Vector3(24.3, 0.05, -2.4), 0.0, 2.6)
@@ -352,7 +369,7 @@ func _spawn_ambient_pedestrians() -> void:
 		{"model":"Chef_Female.glb", "pts":[Vector3(2.4,0,-14), Vector3(2.4,0,14)], "tint":Color(1.0, 0.95, 0.8)},
 	]
 	for d in defs:
-		var n := Node3D.new()
+		var n := CharacterBody3D.new()
 		n.set_script(ped_script)
 		n.set("model_file", d["model"])
 		var pts: Array[Vector3] = []

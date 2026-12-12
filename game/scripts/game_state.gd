@@ -6,6 +6,10 @@ signal state_changed
 signal toast_requested(message: String, kind: String)
 signal level_requested(level_num: int)
 signal player_leveled_up(new_level: int)
+## Fired when an NPC's trust increases — main.gd turns this into a thank-you celebration.
+signal trust_gained(npc_id: String, old_val: int, new_val: int)
+## Any system can ask the player character to emote (minigames, events, celebrations).
+signal player_emote_requested(anim_name: String)
 
 var stats := {
 	"technical_skill": 0,
@@ -427,8 +431,17 @@ func set_l2_flag(flag_name: String, value) -> void:
 func remember(npc_id: String, key: String, value) -> void:
 	if not npc_memory.has(npc_id):
 		npc_memory[npc_id] = {}
+	var old_trust := int(npc_memory[npc_id].get("trust", 0))
 	npc_memory[npc_id][key] = value
 	state_changed.emit()
+	if key == "trust":
+		var new_trust := int(value)
+		if new_trust > old_trust:
+			trust_gained.emit(npc_id, old_trust, new_trust)
+
+## Asks the player character to play a quick emote animation ("Victory", "Wave", ...).
+func request_player_emote(anim_name: String) -> void:
+	player_emote_requested.emit(anim_name)
 
 func remembers(npc_id: String, key: String) -> bool:
 	return npc_memory.has(npc_id) and npc_memory[npc_id].has(key)
@@ -437,6 +450,17 @@ func get_memory(npc_id: String, key: String, default_val = null):
 	if npc_memory.has(npc_id) and npc_memory[npc_id].has(key):
 		return npc_memory[npc_id][key]
 	return default_val
+
+## --- Character customization (persisted appearance, hex strings) --------------
+const DEFAULT_APPEARANCE := {"Skin": "#e2a878", "Hair": "#3a2a16", "Shirt": "#2b4a7a", "Pants": "#23283a"}
+
+func get_appearance() -> Dictionary:
+	return (get_memory("player_appearance", "look", DEFAULT_APPEARANCE) as Dictionary).duplicate()
+
+func set_appearance(slot: String, hex: String) -> void:
+	var look := get_appearance()
+	look[slot] = hex
+	remember("player_appearance", "look", look)
 
 func notify(msg: String, kind: String = "info") -> void:
 	toast_requested.emit(msg, kind)
@@ -467,7 +491,11 @@ func reset_for_level1() -> void:
 	for k in level2_flags:
 		level2_flags[k] = "" if k == "specialty_track" else false
 	completed_jobs.clear()
+	var kept_appearance: Variant = get_memory("player_appearance", "look", null)
 	npc_memory.clear()
+	if kept_appearance != null:
+		# Identity survives a fresh run: your look is yours from day one again.
+		remember("player_appearance", "look", kept_appearance)
 	tasks_state.clear()
 	portfolio.clear()
 	researched_tickers.clear()
