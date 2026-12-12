@@ -26,26 +26,27 @@ var _subtitle_lbl: Label
 var _round_lbl: Label
 var _feedback_lbl: Label
 var _track_panel: Control
-var _good_zone: ColorRect
-var _perfect_zone: ColorRect
-var _cursor_rect: ColorRect
+var _good_zone: Control
+var _perfect_zone: Control
+var _target_icon: TextureRect
+var _cursor_rect: Control
 var _pips_box: HBoxContainer
 var _action_btn: Button
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	color = Color(0.03, 0.05, 0.09, 0.62)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	color = Color(0.03, 0.05, 0.09, 0.74)
 	visible = false
 	_build_ui()
 
 func _build_ui() -> void:
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(540, 270)
-	var style := UiTheme.card_style(Color(0.08, 0.1, 0.16, 0.98), Color(0.98, 0.82, 0.42, 0.9), 16, 28, 22)
+	card.custom_minimum_size = Vector2(580, 310)
+	var style := UiTheme.card_style(Color(0.07, 0.09, 0.15, 0.98), Color(0.98, 0.82, 0.42, 0.92), 18, 28, 22)
 	card.add_theme_stylebox_override("panel", style)
 	center.add_child(card)
 
@@ -54,7 +55,11 @@ func _build_ui() -> void:
 	card.add_child(v)
 
 	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 10)
 	v.add_child(top_row)
+
+	var hdr_icon := UiTheme.make_icon("icons/wrench.png", 28, Color(0.98, 0.83, 0.44))
+	top_row.add_child(hdr_icon)
 
 	_title_lbl = Label.new()
 	_title_lbl.add_theme_font_size_override("font_size", 22)
@@ -62,54 +67,91 @@ func _build_ui() -> void:
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(_title_lbl)
 
+	var step_pill := PanelContainer.new()
+	step_pill.add_theme_stylebox_override("panel", UiTheme.tex_box("panels/input_outline.png", 8, Color(0.45, 0.82, 1.0, 0.9), 12, 4))
+	top_row.add_child(step_pill)
 	_round_lbl = Label.new()
-	_round_lbl.add_theme_font_size_override("font_size", 15)
-	_round_lbl.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
-	top_row.add_child(_round_lbl)
+	_round_lbl.add_theme_font_size_override("font_size", 14)
+	_round_lbl.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+	step_pill.add_child(_round_lbl)
+
+	var div := TextureRect.new()
+	div.texture = UiTheme.tex("panels/divider.png")
+	div.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	div.stretch_mode = TextureRect.STRETCH_SCALE
+	div.custom_minimum_size = Vector2(0, 6)
+	div.modulate = Color(0.98, 0.82, 0.42, 0.55)
+	v.add_child(div)
 
 	_subtitle_lbl = Label.new()
 	_subtitle_lbl.add_theme_font_size_override("font_size", 14)
-	_subtitle_lbl.add_theme_color_override("font_color", Color(0.82, 0.87, 0.95))
+	_subtitle_lbl.add_theme_color_override("font_color", Color(0.84, 0.89, 0.96))
 	v.add_child(_subtitle_lbl)
 
 	_pips_box = HBoxContainer.new()
 	_pips_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_pips_box.add_theme_constant_override("separation", 10)
+	_pips_box.add_theme_constant_override("separation", 12)
 	v.add_child(_pips_box)
 
-	# Timing track
-	_track_panel = Control.new()
-	_track_panel.custom_minimum_size = Vector2(480, 44)
+	# Timing track styled with Kenney Sci-Fi bars + target marker
+	_track_panel = PanelContainer.new()
+	_track_panel.custom_minimum_size = Vector2(512, 52)
+	_track_panel.add_theme_stylebox_override("panel", UiTheme.tex_box("panels/input_outline.png", 8, Color(0.32, 0.46, 0.68, 0.95), 6, 6))
 	v.add_child(_track_panel)
 
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.14, 0.17, 0.25, 1.0)
-	_track_panel.add_child(bg)
+	var inner_track := Control.new()
+	inner_track.name = "InnerTrack"
+	inner_track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_track_panel.add_child(inner_track)
 
-	_good_zone = ColorRect.new()
-	_good_zone.color = Color(0.85, 0.65, 0.22, 0.45)
-	_track_panel.add_child(_good_zone)
+	var bg := TextureRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.texture = UiTheme.tex("panels/bar_shadow_mid.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.modulate = Color(0.22, 0.28, 0.40, 0.95)
+	inner_track.add_child(bg)
 
-	_perfect_zone = ColorRect.new()
-	_perfect_zone.color = Color(0.28, 0.88, 0.56, 0.88)
-	_track_panel.add_child(_perfect_zone)
+	var gz := TextureRect.new()
+	gz.texture = UiTheme.tex("panels/bar_yellow_mid.png")
+	gz.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gz.stretch_mode = TextureRect.STRETCH_SCALE
+	gz.modulate = Color(1.0, 0.9, 0.5, 0.72)
+	_good_zone = gz
+	inner_track.add_child(_good_zone)
 
-	_cursor_rect = ColorRect.new()
-	_cursor_rect.color = Color(1.0, 0.97, 0.86, 1.0)
-	_cursor_rect.size = Vector2(8, 44)
-	_track_panel.add_child(_cursor_rect)
+	var pz := TextureRect.new()
+	pz.texture = UiTheme.tex("panels/bar_green_mid.png")
+	pz.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pz.stretch_mode = TextureRect.STRETCH_SCALE
+	pz.modulate = Color(0.55, 1.0, 0.72, 0.98)
+	_perfect_zone = pz
+	inner_track.add_child(_perfect_zone)
+
+	_target_icon = UiTheme.make_icon("icons/card_target.png", 24, Color(1.0, 1.0, 1.0, 0.92))
+	inner_track.add_child(_target_icon)
+
+	var cur := TextureRect.new()
+	cur.texture = UiTheme.tex("panels/btn_square_yellow.png")
+	cur.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cur.stretch_mode = TextureRect.STRETCH_SCALE
+	cur.size = Vector2(14, 44)
+	_cursor_rect = cur
+	inner_track.add_child(_cursor_rect)
 
 	_feedback_lbl = Label.new()
 	_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_feedback_lbl.add_theme_font_size_override("font_size", 16)
-	_feedback_lbl.text = "Press SPACE or click SHIP! inside the green zone"
+	_feedback_lbl.text = "Press SPACE or click ALIGN & SHIP! inside the green sweet spot"
 	v.add_child(_feedback_lbl)
 
 	_action_btn = Button.new()
-	_action_btn.text = "ALIGN & SHIP! [Space]"
-	_action_btn.custom_minimum_size = Vector2(220, 42)
+	_action_btn.text = "ALIGN & SHIP!  [Space]"
+	_action_btn.icon = UiTheme.tex("icons/fastForward.png")
+	_action_btn.expand_icon = true
+	_action_btn.custom_minimum_size = Vector2(250, 46)
 	_action_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UiTheme.style_btn_asset(_action_btn, "panels/btn_green_gloss.png", "panels/btn_green_gloss.png", 14, Color.WHITE, 18, 8)
 	_action_btn.pressed.connect(hit)
 	v.add_child(_action_btn)
 
@@ -143,14 +185,23 @@ func _rebuild_pips(results: Array) -> void:
 	for c in _pips_box.get_children():
 		c.queue_free()
 	for i in range(_max_rounds):
-		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(36, 8)
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(42, 34)
 		if i < results.size():
 			var res: int = results[i]
-			pip.color = Color(0.32, 0.9, 0.56) if res == 2 else (Color(0.96, 0.76, 0.3) if res == 1 else Color(0.92, 0.36, 0.36))
+			if res == 2:
+				slot.add_theme_stylebox_override("panel", UiTheme.tex_box("panels/btn_square_green.png", 10, Color.WHITE, 4, 4))
+				slot.add_child(UiTheme.make_icon("icons/star.png", 20, Color(1.0, 0.96, 0.72)))
+			elif res == 1:
+				slot.add_theme_stylebox_override("panel", UiTheme.tex_box("panels/btn_square_yellow.png", 10, Color.WHITE, 4, 4))
+				slot.add_child(UiTheme.make_icon("icons/checkmark.png", 20, Color.WHITE))
+			else:
+				slot.add_theme_stylebox_override("panel", UiTheme.tex_box("panels/btn_square_red.png", 10, Color.WHITE, 4, 4))
+				slot.add_child(UiTheme.make_icon("icons/cross.png", 18, Color.WHITE))
 		else:
-			pip.color = Color(0.24, 0.28, 0.38)
-		_pips_box.add_child(pip)
+			slot.add_theme_stylebox_override("panel", UiTheme.tex_box("panels/btn_square_grey.png", 10, Color(0.45, 0.52, 0.65, 0.85), 4, 4))
+			slot.add_child(UiTheme.make_icon("icons/hexagon.png", 18, Color(0.65, 0.72, 0.82)))
+		_pips_box.add_child(slot)
 
 var _round_results: Array = []
 
@@ -169,29 +220,29 @@ func _setup_round() -> void:
 	call_deferred("_layout_zones")
 
 func _layout_zones() -> void:
-	var w := _track_panel.size.x
-	if w <= 10.0:
-		w = 480.0
-	var h := _track_panel.size.y
-	if h <= 10.0:
-		h = 44.0
+	var holder := _track_panel.get_node_or_null("InnerTrack") as Control
+	var w := holder.size.x if holder and holder.size.x > 10.0 else 500.0
+	var h := holder.size.y if holder and holder.size.y > 10.0 else 40.0
 	var good_half := _target_half * 1.9
 	var gx := clampf((_target_center - good_half) * w, 0.0, w)
-	var gw := clampf((_target_center + good_half) * w - gx, 10.0, w - gx)
-	_good_zone.position = Vector2(gx, 2.0)
-	_good_zone.size = Vector2(gw, h - 4.0)
+	var gw := clampf((_target_center + good_half) * w - gx, 14.0, w - gx)
+	_good_zone.position = Vector2(gx, 4.0)
+	_good_zone.size = Vector2(gw, h - 8.0)
 
 	var px := clampf((_target_center - _target_half) * w, 0.0, w)
-	var pw := clampf((_target_center + _target_half) * w - px, 10.0, w - px)
-	_perfect_zone.position = Vector2(px, 0.0)
-	_perfect_zone.size = Vector2(pw, h)
+	var pw := clampf((_target_center + _target_half) * w - px, 12.0, w - px)
+	_perfect_zone.position = Vector2(px, 2.0)
+	_perfect_zone.size = Vector2(pw, h - 4.0)
+	if _target_icon:
+		_target_icon.position = Vector2(px + pw * 0.5 - 12.0, h * 0.5 - 12.0)
 	_update_cursor_visual()
 
 func _update_cursor_visual() -> void:
-	var w := _track_panel.size.x
-	if w <= 10.0:
-		w = 480.0
-	_cursor_rect.position.x = clampf(_cursor * w - 4.0, 0.0, w - 8.0)
+	var holder := _track_panel.get_node_or_null("InnerTrack") as Control
+	var w := holder.size.x if holder and holder.size.x > 10.0 else 500.0
+	var h := holder.size.y if holder and holder.size.y > 10.0 else 40.0
+	_cursor_rect.size = Vector2(14.0, h + 4.0)
+	_cursor_rect.position = Vector2(clampf(_cursor * w - 7.0, 0.0, w - 14.0), -2.0)
 
 func _process(delta: float) -> void:
 	if not _active or _resolving_round:

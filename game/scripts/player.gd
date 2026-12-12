@@ -36,7 +36,7 @@ func _ready() -> void:
 	_default_spring_length = spring_arm.spring_length
 	_outdoor_zoom = spring_arm.spring_length
 	_target_spring_length = spring_arm.spring_length
-	_default_cam_local_pos = camera.position
+	_default_cam_local_pos = camera.position if camera.position.length() > 0.1 else Vector3(0.0, 0.0, _default_spring_length)
 	_default_cam_local_rot = camera.rotation
 	_default_pivot_pos = cam_pivot.position
 	_default_pivot_rot = cam_pivot.rotation
@@ -134,14 +134,16 @@ func set_room_camera(active: bool) -> void:
 		cam_pivot.position = _default_pivot_pos
 		cam_pivot.rotation = Vector3(deg_to_rad(-55), 0.0, 0.0)
 		camera.rotation = Vector3.ZERO
-		camera.position = Vector3.ZERO
+		if camera.position.z < 0.01:
+			camera.position = Vector3(0.0, 0.0, spring_arm.spring_length)
 	else:
 		_target_spring_length = _outdoor_zoom
 		_target_fov = 65.0
 		cam_pivot.position = _default_pivot_pos
 		cam_pivot.rotation.x = clamp(_default_pivot_rot.x, deg_to_rad(-45), deg_to_rad(15))
 		cam_pivot.rotation.y = _default_pivot_rot.y
-		camera.position = _default_cam_local_pos
+		if camera.position.z < 0.01:
+			camera.position = _default_cam_local_pos
 		camera.rotation = _default_cam_local_rot
 
 func _process(delta: float) -> void:

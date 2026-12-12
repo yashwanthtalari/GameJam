@@ -4,6 +4,60 @@ extends RefCounted
 ## Built once and applied to the HUD root so every menu, button and label inherits it.
 
 static var _theme: Theme
+static var _tex_cache: Dictionary = {}
+
+static func tex(rel_path: String) -> Texture2D:
+	if _tex_cache.has(rel_path):
+		return _tex_cache[rel_path]
+	var full := "res://assets/ui/" + rel_path
+	if ResourceLoader.exists(full):
+		var loaded: Texture2D = load(full) as Texture2D
+		_tex_cache[rel_path] = loaded
+		return loaded
+	return null
+
+static func tex_box(rel_path: String, margin: int = 14, tint: Color = Color.WHITE, pad_x: int = 12, pad_y: int = 8) -> StyleBox:
+	var t := tex(rel_path)
+	if t == null:
+		return _box(COL_BG_SOFT, COL_ACCENT_DIM, 10, 2, pad_y)
+	var sb := StyleBoxTexture.new()
+	sb.texture = t
+	sb.texture_margin_left = margin
+	sb.texture_margin_top = margin
+	sb.texture_margin_right = margin
+	sb.texture_margin_bottom = margin
+	sb.content_margin_left = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_right = pad_x
+	sb.content_margin_bottom = pad_y
+	sb.modulate_color = tint
+	return sb
+
+static func style_btn_asset(btn: Button, normal_rel: String, hover_rel: String = "", margin: int = 14, tint: Color = Color.WHITE, pad_x: int = 14, pad_y: int = 8) -> void:
+	var n := tex_box(normal_rel, margin, tint, pad_x, pad_y)
+	var h_rel := hover_rel if hover_rel != "" else normal_rel
+	var h := tex_box(h_rel, margin, tint.lightened(0.14), pad_x, pad_y)
+	var p := tex_box(normal_rel, margin, tint.darkened(0.16), pad_x, pad_y)
+	var d := tex_box(normal_rel, margin, Color(tint.r * 0.55, tint.g * 0.55, tint.b * 0.55, 0.72), pad_x, pad_y)
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_stylebox_override("disabled", d)
+	btn.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
+	btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.96, 0.84))
+	btn.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.1, 0.95))
+	btn.add_theme_constant_override("outline_size", 4)
+
+static func make_icon(rel_path: String, size_px: int = 24, tint: Color = Color.WHITE) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = tex(rel_path)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(size_px, size_px)
+	tr.modulate = tint
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
 
 const COL_BG := Color(0.09, 0.11, 0.16, 0.97)
 const COL_BG_SOFT := Color(0.13, 0.16, 0.22, 0.97)

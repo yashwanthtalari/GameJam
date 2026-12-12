@@ -24,6 +24,7 @@ var toast_box: VBoxContainer
 var dialogue_box: PanelContainer
 var work_minigame: ColorRect
 var minigame_hub: ColorRect
+var among_us_task: ColorRect
 var building_menu: ColorRect
 var stock_exchange_ui: ColorRect
 
@@ -237,6 +238,12 @@ func _build_hud() -> void:
 	minigame_hub.set_script(hub_script)
 	add_child(minigame_hub)
 
+	# Among Us-style Choice Micro-Task Overlay
+	var au_script := load("res://scripts/among_us_tasks.gd")
+	among_us_task = ColorRect.new()
+	among_us_task.set_script(au_script)
+	add_child(among_us_task)
+
 	# Functional Building & Floor Navigation UI
 	var bmenu_script := load("res://scripts/building_menu.gd")
 	building_menu = ColorRect.new()
@@ -271,6 +278,8 @@ func _is_any_modal_open() -> bool:
 	if work_minigame and work_minigame.is_active():
 		minigame_open = true
 	if minigame_hub and minigame_hub.is_active():
+		minigame_open = true
+	if among_us_task and among_us_task.is_active():
 		minigame_open = true
 	var building_open: bool = building_menu != null and building_menu.visible
 	var exchange_open: bool = stock_exchange_ui != null and stock_exchange_ui.visible
@@ -824,7 +833,7 @@ func _refresh_mode_buttons() -> void:
 		(mode_btn as Button).text = _mode_button_text()
 
 func toggle_pause() -> void:
-	if start_overlay.visible or dialogue_box.is_open() or ending_panel.visible or credits_overlay.visible or work_minigame.is_active() or (minigame_hub and minigame_hub.is_active()):
+	if start_overlay.visible or dialogue_box.is_open() or ending_panel.visible or credits_overlay.visible or work_minigame.is_active() or (minigame_hub and minigame_hub.is_active()) or (among_us_task and among_us_task.is_active()):
 		return
 	if building_menu and building_menu.visible:
 		building_menu.close()
@@ -849,7 +858,7 @@ func toggle_pause() -> void:
 		AudioManager.play("close")
 
 func toggle_journal() -> void:
-	if start_overlay.visible or dialogue_box.is_open() or pause_overlay.visible or ending_panel.visible or settings_overlay.visible or credits_overlay.visible or work_minigame.is_active() or (minigame_hub and minigame_hub.is_active()) or (building_menu and building_menu.visible) or (stock_exchange_ui and stock_exchange_ui.visible):
+	if start_overlay.visible or dialogue_box.is_open() or pause_overlay.visible or ending_panel.visible or settings_overlay.visible or credits_overlay.visible or work_minigame.is_active() or (minigame_hub and minigame_hub.is_active()) or (among_us_task and among_us_task.is_active()) or (building_menu and building_menu.visible) or (stock_exchange_ui and stock_exchange_ui.visible):
 		return
 	journal_overlay.visible = not journal_overlay.visible
 	GameState.ui_blocking = journal_overlay.visible

@@ -13,6 +13,11 @@ var _on_finish: Callable = Callable()
 var _is_open := false
 var _choice_buttons: Array[Button] = []
 var _choice_ids: Array[String] = []
+var _choice_labels: Array[String] = []
+var _choice_counter := 0
+
+const CANCEL_OR_NAV_CHOICES := ["cancel", "close", "later", "wait", "no", "done", "explore", "decline", "stay", "pass", "skip", "elev", "market", "open"]
+const SELF_MINIGAME_CHOICES := ["web", "biz", "bakery", "portfolio", "build", "gig_a", "gig_b", "specialty", "standard", "understand", "build_offer", "start", "matrix", "pitch", "audit", "drill", "sprint"]
 var _typing := false
 var _type_chars := 0.0
 var _total_chars := 0
@@ -150,6 +155,7 @@ func _render_page() -> void:
 		child.queue_free()
 	_choice_buttons.clear()
 	_choice_ids.clear()
+	_choice_labels.clear()
 
 	var raw_page = _pages[_page_index]
 	var text_str := ""
@@ -198,6 +204,7 @@ func _render_page() -> void:
 			_choices_box.add_child(btn)
 			_choice_buttons.append(btn)
 			_choice_ids.append(choice_id)
+			_choice_labels.append(str(c.get("label", choice_id)))
 		if not _choice_buttons.is_empty() and not _choice_buttons[0].disabled:
 			_choice_buttons[0].grab_focus()
 	else:
@@ -243,9 +250,40 @@ func has_choice(choice_id: String) -> bool:
 func _select_choice(choice_id: String) -> void:
 	AudioManager.play("select")
 	var cb := _on_choice
+	var speaker_txt := _speaker_label.text
+	var label_txt := choice_id
+	var idx := _choice_ids.find(choice_id)
+	if idx >= 0 and idx < _choice_labels.size():
+		label_txt = _choice_labels[idx]
 	close()
-	if cb.is_valid():
+	var is_self_mg := SELF_MINIGAME_CHOICES.has(choice_id) or (speaker_txt == "Marcus" and choice_id == "demo")
+	var should_skip := CANCEL_OR_NAV_CHOICES.has(choice_id) or is_self_mg
+	var parent_hud := get_parent()
+	if not should_skip and parent_hud and parent_hud.get("among_us_task") != null:
+		var au: Control = parent_hud.get("among_us_task")
+		var ttype := _pick_among_us_task(choice_id, speaker_txt)
+		au.start_task({
+			"task_type": ttype,
+			"choice_label": label_txt,
+			"on_complete": func():
+				if cb.is_valid():
+					cb.call(choice_id)
+		})
+	elif cb.is_valid():
 		cb.call(choice_id)
+
+func _pick_among_us_task(choice_id: String, speaker_txt: String) -> String:
+	if choice_id in ["buy", "deal_50", "deal_75"] or speaker_txt in ["Priya", "Cafe Owner", "Cafe Barista"]:
+		return "card_swipe"
+	if choice_id in ["sleep", "study", "UX Design", "Growth & Conversion", "Full-Stack Systems"] or speaker_txt in ["Your Bed", "Nadia"]:
+		return "calibrate_distributor"
+	if choice_id in ["mentor", "cheer", "rush", "team", "accept"]:
+		return "unlock_manifolds"
+	if choice_id in ["show", "learn", "demo"]:
+		return "fix_wiring"
+	_choice_counter += 1
+	var cycle := ["fix_wiring", "card_swipe", "calibrate_distributor", "unlock_manifolds"]
+	return cycle[_choice_counter % cycle.size()]
 
 func close() -> void:
 	if not _is_open:

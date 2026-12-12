@@ -248,7 +248,70 @@ func _run_tests() -> void:
 	await process_frame
 	_assert(TaskManager.get_status("task_executive_pitch") == "completed", "Victor Executive Venture mission chain completes cleanly")
 
-	# 10. Exit Building Back to Street + Persistence Round-Trip
+	# 10. Verify AmongUsTasks interactive choice micro-games (Wiring, Card Swipe, Calibrate, Manifolds)
+	var au: Control = main.hud.among_us_task
+	_assert(au != null, "AmongUsTasks mounted on HUD")
+	au._force_interactive = true
+	var au_done := {"cnt": 0}
+	# Test Fix Wiring
+	au.start_task({"task_type": "fix_wiring", "choice_label": "Connect API", "on_complete": func(): au_done["cnt"] += 1})
+	await process_frame
+	_assert(au.visible and au.is_active(), "AmongUs fix_wiring opens interactively")
+	for li in range(4):
+		var ri: int = au._wire_right_order.find(li)
+		au._on_wire_left(li)
+		au._on_wire_right(ri)
+	au._finish_and_emit()
+	await process_frame
+	_assert(au_done["cnt"] == 1 and not au.is_active(), "AmongUs fix_wiring completes & triggers choice callback")
+
+	# Test Card Swipe
+	au.start_task({"task_type": "card_swipe", "choice_label": "Sign Deal", "on_complete": func(): au_done["cnt"] += 1})
+	await process_frame
+	_assert(au.visible and au.is_active(), "AmongUs card_swipe opens interactively")
+	au._swipe_pos = 0.50
+	au._try_card_swipe()
+	au._finish_and_emit()
+	await process_frame
+	_assert(au_done["cnt"] == 2, "AmongUs card_swipe completes cleanly in green zone")
+
+	# Test Calibrate Distributor
+	au.start_task({"task_type": "calibrate_distributor", "choice_label": "Study System", "on_complete": func(): au_done["cnt"] += 1})
+	await process_frame
+	_assert(au.visible and au.is_active(), "AmongUs calibrate_distributor opens interactively")
+	for _k in range(3):
+		au._cal_val = 0.80
+		au._try_calibrate_hit()
+	au._finish_and_emit()
+	await process_frame
+	_assert(au_done["cnt"] == 3, "AmongUs calibrate_distributor locks 3 nodes cleanly")
+
+	# Test Unlock Manifolds (1->6)
+	au.start_task({"task_type": "unlock_manifolds", "choice_label": "Mentor Session", "on_complete": func(): au_done["cnt"] += 1})
+	await process_frame
+	_assert(au.visible and au.is_active(), "AmongUs unlock_manifolds opens interactively")
+	for n in range(1, 7):
+		au._on_manifold_press(n)
+	au._finish_and_emit()
+	await process_frame
+	_assert(au_done["cnt"] == 4, "AmongUs unlock_manifolds 1->6 sequence completes cleanly")
+
+	# Verify DialogueBox automatically triggers AmongUsTasks on an active choice
+	main.hud.dialogue_box.open_dialogue({
+		"speaker": "Tester",
+		"pages": [{"text": "Pick action", "choices": [{"id": "mentor", "label": "Mentor"}]}],
+		"on_choice": func(_id): au_done["cnt"] += 1
+	})
+	await process_frame
+	main.hud.dialogue_box._select_choice("mentor")
+	await process_frame
+	_assert(au.is_active() and au._task_type == "unlock_manifolds", "DialogueBox automatically opens AmongUs micro-task for active choices")
+	au._finish_and_emit()
+	await process_frame
+	_assert(au_done["cnt"] == 5, "DialogueBox choice callback fires after AmongUs micro-task completes")
+	au._force_interactive = false
+
+	# 11. Exit Building Back to Street + Persistence Round-Trip
 	main.exit_building_to_street("apex_tower")
 	await process_frame
 	_assert(main.level_container.visible and main.interior_container.get_child_count() == 0, "Exiting building unloads interior and restores Downtown street")

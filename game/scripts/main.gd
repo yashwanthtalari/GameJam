@@ -227,7 +227,7 @@ func _room_entry_point() -> Vector3:
 	return Vector3(-14.4, 1.0, 6.2)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if hud.dialogue_box.is_open() or hud.is_start_visible() or (hud.work_minigame and hud.work_minigame.is_active()) or (hud.minigame_hub and hud.minigame_hub.is_active()):
+	if hud.dialogue_box.is_open() or hud.is_start_visible() or (hud.work_minigame and hud.work_minigame.is_active()) or (hud.minigame_hub and hud.minigame_hub.is_active()) or (hud.among_us_task and hud.among_us_task.is_active()):
 		return
 	if player and bool(player.get("panorama_mode")) and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("exit_room")):
 		toggle_rooftop_panorama(nearby_interactable)
